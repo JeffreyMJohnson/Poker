@@ -129,3 +129,13 @@ for (const game in games)
       }
     }
   })
+for (const [game,limit] of [["holdem",10],["omaha",9],["draw",6]]) {
+  test(game+" seats a full table and rejects an extra player",()=>{
+    const r=setup(game,limit)
+    assert.throws(()=>join(r,"Extra","overflow"),/full/)
+    while(r.turn>=0) act(r,r.turn,r.phase==="Draw"?{kind:"draw",discard:[0,1,2]}:{kind:"call"})
+    assert.equal(r.players.length,limit)
+    assert.equal(r.players.reduce((n,p)=>n+p.stack,0),limit*1000)
+    assert.ok(r.reveal)
+  })
+}

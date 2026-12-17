@@ -2,13 +2,13 @@ export const games = {
   holdem: {
     title: "Texas Hold’em",
     cards: 2,
-    seats: 8,
+    seats: 10,
     rule: "Make your best five cards from two hole cards and five community cards. You can use both, one, or neither of your hole cards.",
   },
   omaha: {
     title: "Omaha",
     cards: 4,
-    seats: 8,
+    seats: 9,
     rule: "Use exactly two of your four hole cards and exactly three of the five community cards. We play no-limit Omaha high.",
   },
   draw: {

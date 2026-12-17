@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     return reply({ code, room: view(room, 0), version: 1, now })
   }
   // Compare-and-swap guards simultaneous joins, timeouts and player actions.
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 12; attempt++) {
     const row = await db
       .prepare("SELECT state,version FROM rooms WHERE code=? AND updated>=?")
       .bind(c.code, now - lifetime)

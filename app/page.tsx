@@ -452,7 +452,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
         </section>
       ) : (
         <>
-          <div className="felt">
+          <div className={n >= 7 ? "felt fullRing" : "felt"}>
             <div className="status" aria-live="polite">
               Hand {r.number} · {r.phase}
               {!idle && !practice && <Clock deadline={r.deadline} serverTime={now} />}
