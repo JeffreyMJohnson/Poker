@@ -58,9 +58,11 @@ export function useTable() {
   const [offline, setOffline] = useState(false)
   const [invite, setInvite] = useState("")
   const [name, setName] = useState("")
+  const [watch, setWatch] = useState("")
+  const [ended, setEnded] = useState(false)
   const local = useRef<Room | null>(null)
   const session = useRef({ token: "", code: "" })
-  const code = state?.code
+  const code = watch || state?.code
   function exit() {
     session.current = { token: "", code: "" }
     local.current = null
@@ -78,7 +80,8 @@ export function useTable() {
   }
   function practice(game: Game) {
     const r = create(game, name || "You", "human")
-    for (const n of ["Juno", "Milo", "Pip"]) join(r, n === name ? "Bot " + n : n, n)
+    for (const n of ["Juno", "Milo", "Pip"])
+      join(r, n.toLowerCase() === name.toLowerCase() ? "Bot " + n : n, n)
     local.current = r
     deal(r)
     showLocal()
@@ -120,6 +123,11 @@ export function useTable() {
     return false
   }
   useEffect(() => {
+    const shared = new URLSearchParams(location.search).get("watch")
+    if (shared) {
+      setWatch(shared.toUpperCase())
+      return
+    }
     const saved = localStorage.getItem("huddle-name") || ""
     setName(saved)
     const table = new URLSearchParams(location.search).get("table")?.toUpperCase()
@@ -137,10 +145,15 @@ export function useTable() {
     let timer: ReturnType<typeof setTimeout>
     async function poll() {
       try {
-        const data = await send({ ...seat, op: "poll" })
+        const data = await send(watch ? { code: watch, op: "watch" } : { ...seat, op: "poll" })
         if (!stopped && seat === session.current) update(data)
       } catch (e) {
         if (stopped || seat !== session.current) return
+        if (watch && e instanceof ResponseError) {
+          setEnded(true)
+          setState(null)
+          return
+        }
         if (e instanceof ResponseError && e.expired) {
           exit()
           setMessage(e.message)
@@ -150,12 +163,12 @@ export function useTable() {
       }
       if (!stopped) timer = setTimeout(poll, document.hidden ? 4500 : 1100)
     }
-    timer = setTimeout(poll, 1100)
+    timer = setTimeout(poll, watch ? 0 : 1100)
     return () => {
       stopped = true
       clearTimeout(timer)
     }
-  }, [code])
+  }, [code, watch])
   useEffect(() => {
     const r = local.current
     if (!r || r.turn <= 0) return
@@ -165,13 +178,13 @@ export function useTable() {
     }, 700)
     return () => clearTimeout(id)
   }, [state])
-  async function play(move: Move | "deal" | "leave") {
-    if (busy || !state) return
+  async function play(move: Move | "deal" | "leave", game?: Game) {
+    if (watch || busy || !state) return
     setMessage("")
     const r = local.current
     if (r) {
       if (move === "leave") return exit()
-      if (move === "deal") deal(r)
+      if (move === "deal") deal(r, game)
       else act(r, 0, move)
       showLocal()
       return
@@ -182,6 +195,7 @@ export function useTable() {
       const data = await send({
         ...seat,
         serial: state.room.serial,
+        game,
         op: typeof move === "string" ? move : "move",
         move: typeof move === "string" ? undefined : move,
       })
@@ -202,5 +216,19 @@ export function useTable() {
       setBusy(false)
     }
   }
-  return { state, busy, message, setMessage, offline, name, invite, setInvite, practice, enter, play }
+  return {
+    state,
+    busy,
+    message,
+    setMessage,
+    offline,
+    name,
+    invite,
+    setInvite,
+    practice,
+    enter,
+    play,
+    watch,
+    ended,
+  }
 }

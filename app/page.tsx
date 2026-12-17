@@ -20,7 +20,12 @@ import {
   Crown,
   Timer,
   ChevronDown,
+  Monitor,
+  Trophy,
+  Eye,
+  ListChecks,
 } from "lucide-react"
+import { JoinCode, Projector, Standings, RecapPanel } from "./table-extras"
 import {
   games,
   ranks,
@@ -160,7 +165,11 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      aria-label={title}
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}
@@ -177,14 +186,18 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
     </dialog>
   )
 }
-function Guide({ hands, initial, rankings }: { hands: boolean; initial:Game; rankings:()=>void }) {
-  const [game,setGame]=useState(initial)
-  const draw=game==="draw"
-  const example=(title:string,cards:string[],dim:number[]=[])=>(
+function Guide({ hands, initial, rankings }: { hands: boolean; initial: Game; rankings: () => void }) {
+  const [game, setGame] = useState(initial)
+  const draw = game === "draw"
+  const example = (title: string, cards: string[], dim: number[] = []) => (
     <div className="lessonRow">
       <strong>{title}</strong>
       <div className="cards">
-        {cards.map((c,i)=><span className={dim.includes(i)?"unused":"kept"} key={c}><Card value={c}/></span>)}
+        {cards.map((c, i) => (
+          <span className={dim.includes(i) ? "unused" : "kept"} key={c}>
+            <Card value={c} />
+          </span>
+        ))}
       </div>
     </div>
   )
@@ -210,31 +223,94 @@ function Guide({ hands, initial, rankings }: { hands: boolean; initial:Game; ran
     )
   return (
     <div className="guide">
-      <div className="switcher">{ids.map(id=><button key={id} aria-pressed={game===id} onClick={()=>setGame(id)}>{games[id].title}</button>)}</div>
-      <p>Win the pot of chips by making the best five-card hand or by being the last player who hasn’t folded.</p>
-      <h3><i>1</i>See how a hand comes together</h3>
+      <div className="switcher">
+        {ids.map((id) => (
+          <button key={id} aria-pressed={game === id} onClick={() => setGame(id)}>
+            {games[id].title}
+          </button>
+        ))}
+      </div>
+      <p>
+        Win the pot of chips by making the best five-card hand or by being the last player who hasn’t
+        folded.
+      </p>
+      <h3>
+        <i>1</i>See how a hand comes together
+      </h3>
       <p>{games[game].rule}</p>
       <div className="lesson">
-        {draw?<>{example("Your deal",["K♥","K♣","9♠","9♦","3♠"],[4])}
-          {example("Trade the 3",["K♥","K♣","9♠","9♦","K♠"])}</>:
-          <>{game==="holdem"?example("Only you see",["K♥","K♣"]):example("Only you see",["K♥","K♣","5♠","J♦"],[2,3])}
-          {example("Everyone sees",["K♠","9♦","3♣","9♠","2♥"],[2,4])}</>}
-        <div className="outcome"><Crown/><strong>Full house</strong><span>Three kings + two nines</span></div>
+        {draw ? (
+          <>
+            {example("Your deal", ["K♥", "K♣", "9♠", "9♦", "3♠"], [4])}
+            {example("Trade the 3", ["K♥", "K♣", "9♠", "9♦", "K♠"])}
+          </>
+        ) : (
+          <>
+            {game === "holdem"
+              ? example("Only you see", ["K♥", "K♣"])
+              : example("Only you see", ["K♥", "K♣", "5♠", "J♦"], [2, 3])}
+            {example("Everyone sees", ["K♠", "9♦", "3♣", "9♠", "2♥"], [2, 4])}
+          </>
+        )}
+        <div className="outcome">
+          <Crown />
+          <strong>Full house</strong>
+          <span>Three kings + two nines</span>
+        </div>
       </div>
-      <button className="rankLink" onClick={rankings}><Layers/> See all hand rankings</button>
-      <h3><i>2</i>Follow the deal</h3>
-      <div className="timeline">{(draw?[["5","Private cards"],["0–3","Trade cards"],["5","Showdown"]]:[[""+games[game].cards,"Private"],["3","Flop"],["1","Turn"],["1","River"]]).map(([num,stage])=>
-        <span key={stage}><b>{num}</b>{stage}</span>)}</div>
-      <p>{draw?"Bet before and after the draw. Stand pat means keeping all five cards.":"Bet after each stage. The flop, turn and river add cards that everyone can use. After the last bet, players still in the hand show their cards."}</p>
-      <h3><i>3</i>Choose your move</h3>
+      <button className="rankLink" onClick={rankings}>
+        <Layers /> See all hand rankings
+      </button>
+      <h3>
+        <i>2</i>Follow the deal
+      </h3>
+      <div className="timeline">
+        {(draw
+          ? [
+              ["5", "Private cards"],
+              ["0–3", "Trade cards"],
+              ["5", "Showdown"],
+            ]
+          : [
+              ["" + games[game].cards, "Private"],
+              ["3", "Flop"],
+              ["1", "Turn"],
+              ["1", "River"],
+            ]
+        ).map(([num, stage]) => (
+          <span key={stage}>
+            <b>{num}</b>
+            {stage}
+          </span>
+        ))}
+      </div>
+      <p>
+        {draw
+          ? "Bet before and after the draw. Stand pat means keeping all five cards."
+          : "Bet after each stage. The flop, turn and river add cards that everyone can use. After the last bet, players still in the hand show their cards."}
+      </p>
+      <h3>
+        <i>3</i>Choose your move
+      </h3>
       <div className="moves">
-        <div><b>Check</b>Pass for free when there’s no bet to match.</div>
-        <div><b>Call</b>Match the bet. If you’ve paid 10 and the bet is 20, add 10.</div>
-        <div><b>Bet or raise</b>Start the betting or increase the total others must match.</div>
-        <div><b>Fold</b>Give up this hand. Keep your remaining chips for the next one.</div>
+        <div>
+          <b>Check</b>Pass for free when there’s no bet to match.
+        </div>
+        <div>
+          <b>Call</b>Match the bet. If you’ve paid 10 and the bet is 20, add 10.
+        </div>
+        <div>
+          <b>Bet or raise</b>Start the betting or increase the total others must match.
+        </div>
+        <div>
+          <b>Fold</b>Give up this hand. Keep your remaining chips for the next one.
+        </div>
       </div>
       <h3>At your table · 2–{games[game].seats} players</h3>
-      <p>Copy the invite link and send it to your group. The host deals once two players have joined. New arrivals play the next hand.</p>
+      <p>
+        Copy the invite link and send it to your group. The host deals once two players have joined. New
+        arrivals play the next hand.
+      </p>
       <p>
         Everyone starts with 1,000 play chips. The two blinds post 10 and 20. The white D marks the
         dealer. With two players, the dealer posts the small blind.
@@ -245,9 +321,8 @@ function Guide({ hands, initial, rankings }: { hands: boolean; initial:Game; ran
       </p>
       <h3>Winning</h3>
       <p>
-        Ties split the pot. All-in
-        players can only win chips up to the amount they matched from each opponent. Empty stacks refill
-        before the next deal.
+        Ties split the pot. All-in players can only win chips up to the amount they matched from each
+        opponent. Empty stacks refill before the next deal.
       </p>
       <h3>Playing with a controller</h3>
       <p>
@@ -318,7 +393,7 @@ function Controls({ r, play, busy }: { r: View; play: (m: Move) => void; busy: b
             }}
           >
             <label>
-              Raise to
+              {r.price ? "Raise to" : "Bet"}
               <input
                 type="number"
                 min={min}
@@ -345,9 +420,11 @@ function Controls({ r, play, busy }: { r: View; play: (m: Move) => void; busy: b
           </form>
         ) : (
           <div className="actions">
-            <button className="fold" disabled={busy} onClick={() => play({ kind: "fold" })}>
-              Fold
-            </button>
+            {cost > 0 && (
+              <button className="fold" disabled={busy} onClick={() => play({ kind: "fold" })}>
+                Fold
+              </button>
+            )}
             <button disabled={busy} onClick={() => play({ kind: "call" })}>
               {cost ? (cost === mine.stack ? "All in " : "Call ") + cost : "Check"}
             </button>
@@ -384,7 +461,7 @@ function Clock({ deadline, serverTime }: { deadline: number; serverTime: number 
     return () => clearInterval(id)
   }, [deadline, serverTime])
   return (
-    <span className="clock">
+    <span className={seconds <= 10 ? "clock urgent" : "clock"}>
       <Timer />
       {seconds}s
     </span>
@@ -395,6 +472,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
   const { play, busy, offline } = table
   const { room: r, code, now } = table.state!
   const practice = code === "practice"
+  const watching = r.me < 0
   const [copied, setCopied] = useState(false)
   const game = games[r.game]
   const waiting = r.number === 0
@@ -402,9 +480,12 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
   const host = r.me === r.host
   const pot = r.players.reduce((s, p) => s + p.paid, 0)
   const n = r.players.length
+  const [nextGame, setNextGame] = useState<Game>(r.game)
+  useEffect(() => setNextGame(r.game), [r.number, r.game])
+  const chosen = n <= games[nextGame].seats ? nextGame : r.game
   async function copy() {
     try {
-      await navigator.clipboard.writeText(location.href)
+      await navigator.clipboard.writeText(location.origin + location.pathname + "?table=" + code)
       setCopied(true)
       setTimeout(() => setCopied(false), 2300)
     } catch {
@@ -412,14 +493,43 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
     }
   }
   const dealButton = host ? (
-    <button className="gold" disabled={n < 2 || busy} onClick={() => play("deal")}>
-      {waiting ? "Deal cards" : "Next hand"}
-    </button>
+    <div className="dealTools">
+      {!waiting && (
+        <span className="select">
+          <select
+            aria-label="Game for next hand"
+            value={chosen}
+            onChange={(e) => setNextGame(e.target.value as Game)}
+          >
+            {ids.map((id) => (
+              <option key={id} value={id} disabled={n > games[id].seats}>
+                {games[id].title}
+                {n > games[id].seats ? " · " + games[id].seats + " max" : ""}
+              </option>
+            ))}
+          </select>
+          <ChevronDown />
+        </span>
+      )}
+      <button
+        className="gold"
+        disabled={n < 2 || busy}
+        onClick={() => play("deal", waiting ? r.game : chosen)}
+      >
+        {waiting ? "Deal cards" : chosen === r.game ? "Next hand" : "Switch & deal"}
+      </button>
+    </div>
   ) : (
     <span>Waiting for {r.players[r.host].name} to deal</span>
   )
   return (
-    <main className="wrap table">
+    <main className={"wrap table" + (watching ? " spectator" : "")}>
+      {watching && (
+        <div className="liveScreen">
+          <Eye />
+          Huddle screen · Read only
+        </div>
+      )}
       <div className="tablebar">
         <div>
           <h2>{game.title}</h2>
@@ -439,10 +549,12 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
               <History />
             </button>
           )}
-          <button onClick={() => open("Leave table?")} aria-label="Leave table">
-            <LogOut />
-            <span className="wide">Leave</span>
-          </button>
+          {!watching && (
+            <button onClick={() => open("Leave table?")} aria-label="Leave table">
+              <LogOut />
+              <span className="wide">Leave</span>
+            </button>
+          )}
         </div>
       </div>
       {offline && <div role="status">Reconnecting…</div>}
@@ -450,12 +562,19 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
         <section className="waiting">
           <div className="suits">♠ ♥ ♣ ♦</div>
           <h2>{n === 1 ? "Invite your friends" : "Ready to play"}</h2>
-          <p>Share this code or copy the invite link.</p>
-          <strong className="code">{code}</strong>
-          <button onClick={copy}>
-            {copied ? <Check /> : <Copy />}
-            {copied ? "Link copied" : "Copy invite link"}
-          </button>
+          <JoinCode code={code} />
+          <div className="actions">
+            <button onClick={copy}>
+              {copied ? <Check /> : <Copy />}
+              {copied ? "Link copied" : "Copy invite link"}
+            </button>
+            {!watching && (
+              <button onClick={() => open("Huddle screen")}>
+                <Monitor />
+                Huddle screen
+              </button>
+            )}
+          </div>
           <div className="roster">
             {r.players.map((p, i) => (
               <span key={i}>
@@ -470,7 +589,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
         </section>
       ) : (
         <>
-          <div className={n >= 7 ? "felt fullRing" : "felt"}>
+          <div className={n >= 7 ? "felt fullRing" : n >= 5 ? "felt sixMax" : "felt"}>
             <div className="status" aria-live="polite">
               Hand {r.number} · {r.phase}
               {!idle && !practice && <Clock deadline={r.deadline} serverTime={now} />}
@@ -493,7 +612,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
                 <div className="last">{idle ? r.result : r.log[0]}</div>
               </div>
               {r.players.map((p, i) => {
-                const angle = (((i - r.me + n) % n) / n) * 2 * Math.PI
+                const angle = (((i - Math.max(0, r.me) + n) % n) / n) * 2 * Math.PI
                 return (
                   <div
                     key={i}
@@ -536,7 +655,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
                     )}
                     <small>
                       {p.won
-                        ? "+" + p.won
+                        ? "Won " + p.won
                         : r.turn === i
                           ? i === r.me
                             ? "Your turn"
@@ -548,10 +667,36 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
               })}
             </div>
           </div>
-          <div className="tray">
-            <Controls key={r.serial} r={r} busy={busy} play={play} />
-            {idle && dealButton}
+          {!watching && (
+            <div className="tray">
+              <Controls key={r.serial} r={r} busy={busy} play={play} />
+              {idle && dealButton}
+            </div>
+          )}
+          <div className="tableTools">
+            {r.recap && (
+              <button onClick={() => open("Hand review")}>
+                <ListChecks />
+                {idle ? "Why this hand won" : "Last hand"}
+              </button>
+            )}
+            <button onClick={() => open("Standings")}>
+              <Trophy />
+              Standings
+            </button>
+            {!practice && !watching && (
+              <button onClick={() => open("Huddle screen")}>
+                <Monitor />
+                Huddle screen
+              </button>
+            )}
           </div>
+          {watching && (
+            <div className="castFoot">
+              {idle && r.recap ? <RecapPanel recap={r.recap} /> : <Standings room={r} />}
+              <JoinCode code={code} />
+            </div>
+          )}
         </>
       )}
     </main>
@@ -589,15 +734,23 @@ export default function Home() {
       if (!r) history.replaceState(null, "", location.pathname)
     }
   }
-  useEffect(()=>{
-    if(new URLSearchParams(location.search).has("guide"))setModal("How to play")
-  },[])
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has("guide")) setModal("How to play")
+  }, [])
   useEffect(() => {
     if (table.invite) setModal("Join table")
   }, [table.invite])
   useEffect(() => {
-    if (sound && r && r.turn === r.me) chime()
+    if (sound && r && r.me >= 0 && r.turn === r.me) chime()
   }, [r?.serial, sound])
+  useEffect(() => {
+    document.title =
+      r && r.me >= 0 && r.turn === r.me
+        ? "Your turn · Huddle Poker"
+        : table.watch
+          ? "Huddle screen · Huddle Poker"
+          : "Huddle Poker"
+  }, [r?.turn, r?.me, table.watch])
   return (
     <>
       <Controller />
@@ -629,7 +782,21 @@ export default function Home() {
           </button>
         </nav>
       </header>
-      {r ? <Table table={table} open={open} /> : <Lobby open={open} practice={table.practice} />}
+      {r ? (
+        <Table table={table} open={open} />
+      ) : table.watch ? (
+        <main className="wrap table">
+          <h2>
+            {table.ended
+              ? "This table is closed"
+              : table.offline
+                ? "Reconnecting…"
+                : "Opening huddle screen…"}
+          </h2>
+        </main>
+      ) : (
+        <Lobby open={open} practice={table.practice} />
+      )}
       {!modal && table.message && (
         <button role="alert" className="toast" onClick={() => table.setMessage("")}>
           {table.message}
@@ -725,10 +892,20 @@ export default function Home() {
                 </button>
               </div>
             </>
+          ) : modal === "Huddle screen" && table.state ? (
+            <Projector code={table.state.code} />
+          ) : modal === "Standings" && r ? (
+            <Standings room={r} />
+          ) : modal === "Hand review" && r?.recap ? (
+            <RecapPanel recap={r.recap} />
           ) : modal === "Hand history" ? (
             <ol>{r?.log.map((line, i) => <li key={i}>{line}</li>)}</ol>
           ) : (
-            <Guide hands={modal === "Hand rankings"} initial={r?.game||game} rankings={()=>open("Hand rankings")} />
+            <Guide
+              hands={modal === "Hand rankings"}
+              initial={r?.game || game}
+              rankings={() => open("Hand rankings")}
+            />
           )}
           {table.message && <p role="alert">{table.message}</p>}
         </Dialog>

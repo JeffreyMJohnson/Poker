@@ -12,6 +12,14 @@ Create a table, choose a nickname and game, then share the invite link. Two play
 
 All games use no-limit betting, 10/20 blinds and 1,000 play chips per player. Empty stacks refill at the next deal. No currency, payouts or account registration.
 
+## Hosting a huddle
+
+1. Send the [illustrated guide](https://jeffreymjohnson.github.io/poker/?guide=1) before the call.
+2. Create a table. Open **Huddle screen** in another tab and share only that tab. Keep your playing tab private. The shared screen uses a read-only request with no seat credentials. Its QR code is generated locally and links to the player invitation.
+3. Use **Why this hand won** to see the best five at showdown. Folded and uncontested cards stay private. The review remains available as **Last hand** during the following deal.
+4. To switch games, select the next variant before dealing. The same invitation, seats and balances carry over. Games that cannot fit the current group are disabled.
+5. Check **Standings** before people leave. Net chips reflect completed hands for players still seated and subtract refills. A split pot counts for every player receiving a share.
+
 ## Controls
 
 Use the mouse, touch, Tab and Enter, or a browser-recognized standard gamepad. Press a button to activate the controller. Use the D-pad or left stick to move, bumpers to cycle, A / Cross to select, B / Circle to go back, and the right stick to scroll. Select a name or code field for the on-screen keyboard. When adjusting a bet use left/right for tens, up/down for hundreds, then confirm.
