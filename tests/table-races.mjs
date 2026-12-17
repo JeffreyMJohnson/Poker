@@ -100,3 +100,40 @@ await scenario(async ({ send, ok }) => {
   assert.equal(redealt.players[redealt.me].name, "P1")
 })
 console.log("PASS: duplicate joins, late seating, host exit, position changes and redeal")
+
+if (process.argv.includes("--timers")) {
+  await scenario(async ({ ok, send }) => {
+    await ok(1, "join", { name: "P1" })
+    await ok(2, "join", { name: "P2" })
+    const start = await ok(0, "deal", { serial: 0 })
+    assert.equal(start.turn, 0)
+    // Only P1 stays connected. Keep its heartbeat fresh while the others go silent.
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    for (let i = 0; i < 3; i++) {
+      await pause(15500)
+      await ok(1, "poll")
+    }
+    const current = await ok(1, "poll")
+    assert.equal(current.turn, current.me)
+    assert.equal(current.players[0].folded, true)
+    assert.equal(current.host, 0)
+    await ok(1, "move", { serial: current.serial, move: { kind: "fold" } })
+    const after = await ok(1, "poll")
+    assert.equal(after.host, after.me)
+    assert.equal(after.players.length, 3)
+    const back = await ok(0, "join", { name: "P0" })
+    assert.equal(back.host, 1)
+    assert.equal(back.players[0].stack, after.players[0].stack)
+    console.log("PASS: 45-second timeout, automatic host transfer and host reconnection")
+    for (let i = 0; i < 3; i++) {
+      await pause(15500)
+      await ok(1, "poll")
+    }
+    const released = await ok(1, "poll")
+    assert.equal(released.players.length, 2)
+    assert.equal((await send(2, "poll")).status, 403)
+    const returned = await ok(2, "join", { name: "P2" })
+    assert.equal(returned.players.length, 3)
+  })
+  console.log("PASS: 90-second idle seat release and fresh join")
+}

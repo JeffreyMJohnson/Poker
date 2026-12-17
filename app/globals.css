@@ -492,6 +492,15 @@ select {
   transform: translateX(-50%);
   max-width: 90%;
 }
+.reconnecting {
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 1px solid #ffd07860;
+  border-radius: 12px;
+  background: #332919;
+  color: var(--gold);
+  text-align: center;
+}
 .rank {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);

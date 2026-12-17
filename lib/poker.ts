@@ -170,23 +170,28 @@ export function create(game: Game, name: string, token: string) {
 }
 export type Room = ReturnType<typeof create>
 export type View = Omit<Room, "deck" | "players"> & {
-  players: Omit<Seat, "token" | "seen">[]
+  players: (Omit<Seat, "token" | "seen"> & { away: boolean })[]
   me: number
 }
-export function view(r: Room, me: number): View {
+const awayAfter = 35000
+export function view(r: Room, me: number, now = 0): View {
   const { deck, players, ...table } = r
   return {
     ...table,
     me,
     players: players.map(({ token, seen, ...p }, i) => ({
       ...p,
+      away: !p.left && now - seen > awayAfter,
       hand: i === me || (r.reveal && !p.folded) ? p.hand : p.hand.map(() => -1),
     })),
   }
 }
 export function join(r: Room, name: string, token: string) {
-  const existing = r.players.findIndex((p) => p.token === token && !p.left)
-  if (existing >= 0) return existing
+  const existing = r.players.findIndex((p) => p.token === token)
+  if (existing >= 0) {
+    check(!r.players[existing].left, "Your previous seat clears after this hand.")
+    return existing
+  }
   check(r.players.length < games[r.game].seats, "This table is full. Try again after this hand.")
   check(
     !r.players.some((p) => p.name.toLowerCase() === name.toLowerCase()),
@@ -329,6 +334,28 @@ function removeLeft(r: Room) {
   r.players = r.players.filter((p) => !p.left)
   r.host = Math.max(0, r.players.indexOf(host))
 }
+
+// Keep a disconnected player's chips and seat during a short interruption.
+// Only a live player can take the deal button. Spectators never participate.
+export function refreshSeats(r: Room, now: number) {
+  if (r.turn >= 0) return false
+  let changed = false
+  for (let i = r.players.length - 1; i >= 0; i--) {
+    if (now - r.players[i].seen > 90000) {
+      leave(r, i)
+      changed = true
+    }
+  }
+  if (r.players.length && now - r.players[r.host].seen > awayAfter) {
+    const replacement = next(r, r.host, (p) => now - p.seen <= awayAfter)
+    if (replacement >= 0) {
+      r.host = replacement
+      changed = true
+    }
+  }
+  return changed
+}
+
 export function leave(r: Room, i: number) {
   const p = r.players[i]
   p.left = true
@@ -342,7 +369,18 @@ export function leave(r: Room, i: number) {
     p.status = "Left"
     log(r, p.name + " left and folded")
   }
-  if (r.turn === i || r.players.filter(active).length === 1) advance(r, i)
+  const live = r.players.filter(active)
+  if (r.turn === i || live.length === 1) advance(r, i)
+  else if (r.phase !== "Draw" && live.filter((q) => q.stack > 0).length <= 1) {
+    // A departure can leave nobody to bet against. Keep the current player's
+    // original clock if they still need to match an all-in.
+    const price = Math.max(...live.map((q) => q.bet))
+    if (r.players[r.turn].bet >= price) advance(r, i)
+    else if (r.price !== price) {
+      r.price = price
+      r.serial++
+    }
+  }
 }
 
 function advance(r: Room, after: number) {

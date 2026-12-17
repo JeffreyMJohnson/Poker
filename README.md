@@ -28,7 +28,7 @@ Use the mouse, touch, Tab and Enter, or a browser-recognized standard gamepad. P
 
 The GitHub Pages client sends actions and polls a Sites Worker over HTTPS. A D1 row holds each room. A conditional version update serializes concurrent changes. The server validates each move and sends each viewer only their own cards until showdown. The deck and seat credentials stay out of responses. Local storage keeps the nickname and a random seat token so refreshing the invite URL recovers the seat.
 
-Treat the invite as private. Anyone who has it can take an open seat. The 45-second clock checks, folds or stands pat on timeout. An explicit exit passes hosting to another player. Seats inactive for 90 seconds are released between hands when the room is accessed. Rooms expire after 24 hours of inactivity and are cleaned up on subsequent creation.
+Treat the invite as private. Anyone who has it can take an open seat. The 45-second clock checks, folds or stands pat on timeout. An explicit exit passes hosting to another player. Between hands, after 35 seconds without a recorded heartbeat, the next connected player takes over hosting. Returning hosts keep their seats without reclaiming control. Seats inactive for 90 seconds are released between hands when a player accesses the room. Rooms expire after 24 hours of inactivity and are cleaned up on subsequent creation.
 
 ## Development
 
@@ -48,7 +48,7 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 npm start -- --port 8790
 ```
 
-In a second terminal, run `node tests/multiplayer.mjs` against the built Worker. Pass a base URL as its first argument to test another deployment. The test creates temporary rooms. Use `npm run dev` for live UI changes. The dev proxy restricts cross-origin requests.
+In a second terminal, run `node tests/multiplayer.mjs` for all three games and `node tests/table-races.mjs` for simultaneous joins, repeated moves, private hands and host departure. Add `--timers` after the base URL to the second command for a real-time disconnect and automatic fold test. Both scripts accept a base URL as the first argument, default to the local Worker and create temporary rooms. Use `npm run dev` for live UI changes. The dev proxy restricts cross-origin requests.
 
 ## Publishing
 

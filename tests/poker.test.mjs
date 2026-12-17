@@ -11,6 +11,7 @@ import {
   create,
   join,
   leave,
+  refreshSeats,
   deal,
   view,
   act,
@@ -98,6 +99,75 @@ test("draw remains available to all-in players", () => {
   act(r, 1, { kind: "draw", discard: [0, 1, 2] })
   timeout(r)
   assert.equal(r.phase, "Showdown")
+})
+test("a disconnected host passes control between hands and keeps their stack on return", () => {
+  const r = setup("holdem", 3)
+  const now = Date.now()
+  r.players[0].seen = now - 36000
+  r.players[1].seen = now - 41000
+  assert.equal(refreshSeats(r, now), false)
+  assert.equal(r.host, 0)
+  while (r.turn >= 0) act(r, r.turn, { kind: "call" })
+  const balance = r.players[0].stack
+  assert.equal(refreshSeats(r, now), true)
+  assert.equal(r.host, 2)
+  const shared = view(r, -1, now)
+  assert.deepEqual(shared.players.map((p) => p.away), [true, true, false])
+  assert.equal(join(r, "host", "secret-host"), 0)
+  r.players[0].seen = now
+  assert.equal(refreshSeats(r, now), false)
+  assert.equal(r.players[0].stack, balance)
+  assert.equal(r.host, 2)
+  r.players[1].seen = now - 91000
+  assert.equal(refreshSeats(r, now), true)
+  assert.equal(r.players[r.host].name, "Guest 2")
+  assert.equal(r.players.length, 2)
+})
+test("an absent player is never removed before a showdown and a short outage keeps the host", () => {
+  const r = setup("omaha", 3)
+  const now = Date.now()
+  r.players[0].seen = now - 34000
+  r.players[1].seen = now - 120000
+  assert.equal(refreshSeats(r, now), false)
+  while (r.turn >= 0) timeout(r)
+  refreshSeats(r, now)
+  assert.equal(r.host, 0)
+  assert.equal(r.players.length, 2)
+  assert.equal(r.players[0].name, "host")
+})
+test("leaving out of turn cannot force a meaningless bet against an all-in", () => {
+  const r = create("holdem", "Host", "h")
+  join(r, "Small", "s")
+  join(r, "Big", "b")
+  r.players[0].stack = 20
+  deal(r)
+  act(r, 0, { kind: "call" })
+  act(r, 1, { kind: "call" })
+  assert.equal(r.turn, 2)
+  leave(r, 1)
+  assert.equal(r.turn, -1)
+  assert.equal(r.board.length, 5)
+  assert.equal(r.recap.rows.length, 2)
+  assert.equal(r.players.reduce((sum, p) => sum + p.stack, 0), 1040)
+})
+test("a departing raiser leaves only the outstanding all-in to call, with the original clock", () => {
+  const r = create("holdem", "Host", "h")
+  join(r, "Small", "s")
+  join(r, "Big", "b")
+  r.players[0].stack = 100
+  deal(r)
+  act(r, 0, { kind: "raise", total: 100 })
+  act(r, 1, { kind: "raise", total: 300 })
+  const { deadline, serial } = r
+  leave(r, 1)
+  assert.equal(r.turn, 2)
+  assert.equal(options(r).cost, 80)
+  assert.equal(options(r).canRaise, false)
+  assert.equal(r.deadline, deadline)
+  assert.ok(r.serial > serial)
+  assert.throws(() => join(r, "Stale", "s"), /previous seat/)
+  act(r, 2, { kind: "call" })
+  assert.equal(r.turn, -1)
 })
 for (const game in games)
   test(game + " simulated play conserves chips, terminates and never duplicates a card", () => {

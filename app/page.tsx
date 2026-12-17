@@ -320,6 +320,10 @@ function Guide({ hands, initial, rankings }: { hands: boolean; initial: Game; ra
         Online turns last 45 seconds. If time runs out, you check when possible, fold when facing a bet,
         or keep all five cards during a draw. Practice has no timer.
       </p>
+      <p>
+        Lost your connection? Reopen the invite in the same browser. Between hands, another player
+        can take over hosting after 35 seconds of inactivity. Your seat is held for 90 seconds.
+      </p>
       <h3>Winning</h3>
       <p>
         Ties split the pot. All-in players can only win chips up to the amount they matched from each
@@ -513,7 +517,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
       )}
       <button
         className="gold"
-        disabled={n < 2 || busy}
+        disabled={n < 2 || busy || offline}
         onClick={() => play("deal", waiting ? r.game : chosen)}
       >
         {waiting ? "Deal cards" : chosen === r.game ? "Next hand" : "Switch & deal"}
@@ -557,7 +561,11 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
           )}
         </div>
       </div>
-      {offline && <div role="status">Reconnecting…</div>}
+      {offline && (
+        <div role="status" className="reconnecting">
+          Reconnecting… {watching ? "Showing the last update." : "The table clock keeps running."}
+        </div>
+      )}
       {waiting ? (
         <section className="waiting">
           <div className="suits">♠ ♥ ♣ ♦</div>
@@ -581,6 +589,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
                 {i === r.host ? <Crown /> : <Users />}
                 {p.name}
                 {i === r.me ? " (you)" : ""}
+                {p.away && <small> · Away</small>}
               </span>
             ))}
           </div>
@@ -657,7 +666,9 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
                       {p.won
                         ? "Won " + p.won
                         : r.turn === i
-                          ? i === r.me
+                          ? p.away
+                            ? "Away"
+                            : i === r.me
                             ? "Your turn"
                             : "Thinking…"
                           : p.status}
@@ -669,7 +680,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
           </div>
           {!watching && (
             <div className="tray">
-              <Controls key={r.serial} r={r} busy={busy} play={play} />
+              <Controls key={r.serial} r={r} busy={busy || offline} play={play} />
               {idle && dealButton}
             </div>
           )}

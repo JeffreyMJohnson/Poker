@@ -19,7 +19,9 @@ const api = () =>
     : "/api/table"
 type Snapshot = { room: View; code: string; version: number; now: number }
 class ResponseError extends Error {
-  expired = false
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
 }
 async function send(body: object): Promise<Snapshot> {
   const res = await fetch(api(), {
@@ -29,9 +31,7 @@ async function send(body: object): Promise<Snapshot> {
   })
   const data = (await res.json()) as Snapshot & { error?: string }
   if (!res.ok) {
-    const error = new ResponseError(data.error || "Couldn’t reach the table.")
-    error.expired = res.status === 403 || res.status === 404
-    throw error
+    throw new ResponseError(data.error || "Couldn’t reach the table.", res.status)
   }
   return data
 }
@@ -94,8 +94,11 @@ export function useTable(openGuide: () => void) {
     if (busy) return
     setBusy(true)
     setMessage("")
-    const token = (table && localStorage.getItem(seatKey(table))) || crypto.randomUUID()
     try {
+      const token = (table && localStorage.getItem(seatKey(table))) || crypto.randomUUID()
+      // The server may seat us even if the response is lost. Retrying must
+      // present the same credential, including after a refresh.
+      if (table && /^[A-Z2-9]{8}$/.test(table)) localStorage.setItem(seatKey(table), token)
       const data = await send({
         token,
         name: player.trim(),
@@ -112,6 +115,8 @@ export function useTable(openGuide: () => void) {
       update(data)
       return true
     } catch (e) {
+      if (table && e instanceof ResponseError && [400, 404].includes(e.status))
+        localStorage.removeItem(seatKey(table))
       setMessage(
         e instanceof ResponseError
           ? e.message
@@ -154,31 +159,46 @@ export function useTable(openGuide: () => void) {
   useEffect(() => {
     if (!code || code === "practice") return
     let stopped = false
+    let pending = false
     const seat = session.current
     let timer: ReturnType<typeof setTimeout>
     async function poll() {
+      if (stopped || pending) return
+      pending = true
+      clearTimeout(timer)
       try {
         const data = await send(watch ? { code: watch, op: "watch" } : { ...seat, op: "poll" })
         if (!stopped && seat === session.current) update(data)
       } catch (e) {
         if (stopped || seat !== session.current) return
-        if (watch && e instanceof ResponseError) {
-          setEnded(true)
-          setState(null)
-          return
-        }
-        if (e instanceof ResponseError && e.expired) {
+        if (e instanceof ResponseError && [400, 403, 404].includes(e.status)) {
+          stopped = true
+          if (watch) {
+            setEnded(true)
+            setState(null)
+            return
+          }
           exit()
+          if (e.status === 403) setInvite(seat.code)
           setMessage(e.message)
           return
         }
         setOffline(true)
+      } finally {
+        pending = false
       }
       if (!stopped) timer = setTimeout(poll, document.hidden ? 4500 : 1100)
     }
+    function resume() {
+      if (!document.hidden) void poll()
+    }
+    window.addEventListener("online", resume)
+    document.addEventListener("visibilitychange", resume)
     timer = setTimeout(poll, watch ? 0 : 1100)
     return () => {
       stopped = true
+      window.removeEventListener("online", resume)
+      document.removeEventListener("visibilitychange", resume)
       clearTimeout(timer)
     }
   }, [code, watch])
@@ -192,7 +212,7 @@ export function useTable(openGuide: () => void) {
     return () => clearTimeout(id)
   }, [state])
   async function play(move: Move | "deal" | "leave", game?: Game) {
-    if (watch || busy || !state) return
+    if (watch || busy || !state || (offline && move !== "leave")) return
     setMessage("")
     const r = local.current
     if (r) {

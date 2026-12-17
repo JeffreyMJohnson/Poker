@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers"
 import { z } from "zod"
-import { create, act, deal, join, leave, timeout, view, RuleError, type Room } from "@/lib/poker"
+import { create, act, deal, join, leave, refreshSeats, timeout, view, RuleError, type Room } from "@/lib/poker"
 
 const allowed = "https://jeffreymjohnson.github.io"
 const headers = {
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     if (!row) return fail("Table not found. Check the code or create a new table.", 404)
     const r: Room = JSON.parse(row.state)
     // A shared screen has no seat, sends no token, and never changes the room.
-    if (c.op === "watch") return reply({ code: c.code, room: view(r, -1), version: row.version, now })
+    if (c.op === "watch") return reply({ code: c.code, room: view(r, -1, now), version: row.version, now })
     let dirty = c.op !== "poll"
     if (r.turn >= 0 && now >= r.deadline) {
       timeout(r)
@@ -96,13 +96,8 @@ export async function POST(request: Request) {
       r.players[i].seen = now
       dirty = true
     }
-    if (r.turn < 0) {
-      for (let j = r.players.length - 1; j >= 0; j--) {
-        if (now - r.players[j].seen > 90000) {
-          leave(r, j)
-          dirty = true
-        }
-      }
+    if (refreshSeats(r, now)) {
+      dirty = true
       i = r.players.findIndex((p) => p.token === c.token && !p.left)
     }
     try {
@@ -135,7 +130,7 @@ export async function POST(request: Request) {
     // Settling a hand removes departed seats. Never redact with a pre-move index.
     const me = r.players.findIndex((p) => p.token === c.token && !p.left)
     if (me < 0) return fail("Your seat is no longer active. Rejoin with the code.", 403)
-    return reply({ code: c.code, room: view(r, me), version: row.version + Number(dirty), now })
+    return reply({ code: c.code, room: view(r, me, now), version: row.version + Number(dirty), now })
   }
   return fail("Table busy. Please try again.", 409)
 }
