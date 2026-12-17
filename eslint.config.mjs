@@ -14,6 +14,11 @@ const eslintConfig = defineConfig([
     "work/**",
   ]),
   {
+    files: ["lib/poker.ts"],
+    // view() strips the deck, seat tokens and timestamps before sending a snapshot.
+    rules: { "@typescript-eslint/no-unused-vars": ["warn", { ignoreRestSiblings: true }] },
+  },
+  {
     files: ["components/ui/**/*.{ts,tsx}", "hooks/use-mobile.ts"],
     rules: {
       // These files are vendored verbatim from shadcn@4.17.0. Keep the

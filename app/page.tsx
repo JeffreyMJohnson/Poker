@@ -80,6 +80,7 @@ function Lobby({ open, practice }: { open: (m: string) => void; practice: (id: G
   return (
     <main className="lobby wrap">
       <section className="hero">
+        {/* eslint-disable-next-line @next/next/no-img-element -- Pages serves the optimized WebP directly. */}
         <img className="heroPhoto" src="./felt.webp" alt="" />
         <div className="intro">
           <div className="suits" aria-hidden="true">
@@ -480,9 +481,8 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
   const host = r.me === r.host
   const pot = r.players.reduce((s, p) => s + p.paid, 0)
   const n = r.players.length
-  const [nextGame, setNextGame] = useState<Game>(r.game)
-  useEffect(() => setNextGame(r.game), [r.number, r.game])
-  const chosen = n <= games[nextGame].seats ? nextGame : r.game
+  const [choice, setChoice] = useState<{ hand: number; game: Game }>()
+  const chosen = choice?.hand === r.number && n <= games[choice.game].seats ? choice.game : r.game
   async function copy() {
     try {
       await navigator.clipboard.writeText(location.origin + location.pathname + "?table=" + code)
@@ -499,7 +499,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
           <select
             aria-label="Game for next hand"
             value={chosen}
-            onChange={(e) => setNextGame(e.target.value as Game)}
+            onChange={(e) => setChoice({ hand: r.number, game: e.target.value as Game })}
           >
             {ids.map((id) => (
               <option key={id} value={id} disabled={n > games[id].seats}>
@@ -717,8 +717,9 @@ function chime() {
   tone.stop(audio.currentTime + 0.21)
 }
 export default function Home() {
-  const table = useTable()
-  const [modal, setModal] = useState("")
+  const [selectedModal, setModal] = useState("")
+  const table = useTable(() => setModal("How to play"))
+  const modal = table.invite ? "Join table" : selectedModal
   const [sound, setSound] = useState(false)
   const [game, setGame] = useState<Game>("holdem")
   const r = table.state?.room
@@ -734,29 +735,25 @@ export default function Home() {
       if (!r) history.replaceState(null, "", location.pathname)
     }
   }
+  const myTurn = !!r && r.me >= 0 && r.turn === r.me
   useEffect(() => {
-    if (new URLSearchParams(location.search).has("guide")) setModal("How to play")
-  }, [])
-  useEffect(() => {
-    if (table.invite) setModal("Join table")
-  }, [table.invite])
-  useEffect(() => {
-    if (sound && r && r.me >= 0 && r.turn === r.me) chime()
-  }, [r?.serial, sound])
+    if (sound && myTurn) chime()
+  }, [myTurn, r?.serial, sound])
   useEffect(() => {
     document.title =
-      r && r.me >= 0 && r.turn === r.me
+      myTurn
         ? "Your turn · Huddle Poker"
         : table.watch
           ? "Huddle screen · Huddle Poker"
           : "Huddle Poker"
-  }, [r?.turn, r?.me, table.watch])
+  }, [myTurn, table.watch])
   return (
     <>
       <Controller />
       <header>
         <nav className="wrap">
           <div className="brand">
+            {/* eslint-disable-next-line @next/next/no-img-element -- Static vector icon shared with the favicon. */}
             <img src="./favicon.svg" alt="" />
             Huddle Poker
           </div>

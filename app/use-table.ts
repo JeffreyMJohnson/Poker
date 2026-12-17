@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import {
   create,
   join,
@@ -51,7 +51,7 @@ function bot(r: Room): Move {
   return { kind: cost > 20 && rank < 2 && Math.random() < (cost > 100 ? 0.66 : 0.28) ? "fold" : "call" }
 }
 const seatKey = (code: string) => "huddle-seat-" + code
-export function useTable() {
+export function useTable(openGuide: () => void) {
   const [state, setState] = useState<Snapshot | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
@@ -122,21 +122,34 @@ export function useTable() {
     }
     return false
   }
-  useEffect(() => {
-    const shared = new URLSearchParams(location.search).get("watch")
+  // Read browser-only state once on arrival. Later edits must never rejoin a seat.
+  const restore = useEffectEvent(() => {
+    const params = new URLSearchParams(location.search)
+    const shared = params.get("watch")
     if (shared) {
       setWatch(shared.toUpperCase())
       return
     }
     const saved = localStorage.getItem("huddle-name") || ""
     setName(saved)
-    const table = new URLSearchParams(location.search).get("table")?.toUpperCase()
-    if (!table) return
+    const table = params.get("table")?.toUpperCase()
+    if (!table) {
+      if (params.has("guide")) openGuide()
+      return
+    }
     if (saved && localStorage.getItem(seatKey(table))) {
       enter(saved, undefined, table).then((ok) => {
         if (!ok) setInvite(table)
       })
     } else setInvite(table)
+  })
+  useEffect(() => {
+    // A discarded mount (including React Strict Mode's first pass) must not send a join.
+    let cancelled = false
+    queueMicrotask(() => {
+      if (!cancelled) restore()
+    })
+    return () => { cancelled = true }
   }, [])
   useEffect(() => {
     if (!code || code === "practice") return

@@ -12,6 +12,11 @@ function focus(el?: HTMLElement) {
   el?.focus({ preventScroll: true })
   el?.scrollIntoView({ block: "nearest", inline: "nearest" })
 }
+// Use the native setter so React sees the value change on the input event.
+function writeInput(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value)
+  input.dispatchEvent(new Event("input", { bubbles: true }))
+}
 function navigate(dx: number, dy: number) {
   const targets = controls()
   const current = document.activeElement as HTMLElement
@@ -40,7 +45,7 @@ export function Controller() {
   const [text, setText] = useState("")
   const [editing, setEditing] = useState(false)
   function finish(save: boolean) {
-    if (field && save) field.value = text
+    if (field && save) writeInput(field, text)
     setField(null)
     requestAnimationFrame(() => focus(field || undefined))
   }
@@ -143,18 +148,17 @@ export function Controller() {
       if (edit && el.dataset.adjust) {
         const delta = key === "left" || key === "down" ? -1 : 1
         if (el instanceof HTMLSelectElement) {
-          el.selectedIndex = (el.selectedIndex + delta + el.length) % el.length
+          const enabled = Array.from(el.options).filter((option) => !option.disabled)
+          if (enabled.length < 2) return
+          const current = enabled.indexOf(el.options[el.selectedIndex])
+          el.selectedIndex = enabled[(current + delta + enabled.length) % enabled.length].index
           el.dispatchEvent(new Event("change", { bubbles: true }))
         } else {
           const value = Math.max(
             +el.min,
             Math.min(+el.max, +el.value + delta * (key === "up" || key === "down" ? 100 : 10)),
           )
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-            el,
-            String(value),
-          )
-          el.dispatchEvent(new Event("input", { bubbles: true }))
+          writeInput(el, String(value))
         }
       } else
         navigate(
