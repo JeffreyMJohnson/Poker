@@ -42,7 +42,7 @@ export function Controller() {
   function finish(save: boolean) {
     if (field && save) field.value = text
     setField(null)
-    focus(field || undefined)
+    requestAnimationFrame(() => focus(field || undefined))
   }
   useEffect(() => {
     if (field) focus(document.querySelector<HTMLElement>(".keys button") || undefined)
@@ -105,12 +105,14 @@ export function Controller() {
         else if (edit && el.dataset.adjust) {
           delete el.dataset.adjust
           setEditing(false)
-        } else
-          document
-            .querySelector<HTMLElement>(
-              'dialog[open] [aria-label="Close"],[aria-label="Cancel raise"],[aria-label="Leave table"]',
-            )
-            ?.click()
+        } else {
+          // Always dismiss the foremost UI before offering to leave the table.
+          const back = dialog
+            ? dialog.querySelector<HTMLElement>('[aria-label="Close"]')
+            : document.querySelector<HTMLElement>('[aria-label="Cancel raise"]') ??
+              document.querySelector<HTMLElement>('[aria-label="Leave table"]')
+          back?.click()
+        }
         return
       }
       const targets = controls()
