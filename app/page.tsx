@@ -177,7 +177,17 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
     </dialog>
   )
 }
-function Guide({ hands }: { hands: boolean }) {
+function Guide({ hands, initial, rankings }: { hands: boolean; initial:Game; rankings:()=>void }) {
+  const [game,setGame]=useState(initial)
+  const draw=game==="draw"
+  const example=(title:string,cards:string[],dim:number[]=[])=>(
+    <div className="lessonRow">
+      <strong>{title}</strong>
+      <div className="cards">
+        {cards.map((c,i)=><span className={dim.includes(i)?"unused":"kept"} key={c}><Card value={c}/></span>)}
+      </div>
+    </div>
+  )
   if (hands)
     return (
       <>
@@ -200,26 +210,34 @@ function Guide({ hands }: { hands: boolean }) {
     )
   return (
     <div className="guide">
-      <p>
-        Create a table, copy its invite link, and send it to your group. The host deals once two players
-        have joined. New arrivals play the next hand.
-      </p>
-      {ids.map((id) => (
-        <section key={id}>
-          <h3>
-            {games[id].title} · 2–{games[id].seats} players
-          </h3>
-          <p>{games[id].rule}</p>
-        </section>
-      ))}
-      <h3>Betting</h3>
+      <div className="switcher">{ids.map(id=><button key={id} aria-pressed={game===id} onClick={()=>setGame(id)}>{games[id].title}</button>)}</div>
+      <p>Win the pot of chips by making the best five-card hand or by being the last player who hasn’t folded.</p>
+      <h3><i>1</i>See how a hand comes together</h3>
+      <p>{games[game].rule}</p>
+      <div className="lesson">
+        {draw?<>{example("Your deal",["K♥","K♣","9♠","9♦","3♠"],[4])}
+          {example("Trade the 3",["K♥","K♣","9♠","9♦","K♠"])}</>:
+          <>{game==="holdem"?example("Only you see",["K♥","K♣"]):example("Only you see",["K♥","K♣","5♠","J♦"],[2,3])}
+          {example("Everyone sees",["K♠","9♦","3♣","9♠","2♥"],[2,4])}</>}
+        <div className="outcome"><Crown/><strong>Full house</strong><span>Three kings + two nines</span></div>
+      </div>
+      <button className="rankLink" onClick={rankings}><Layers/> See all hand rankings</button>
+      <h3><i>2</i>Follow the deal</h3>
+      <div className="timeline">{(draw?[["5","Private cards"],["0–3","Trade cards"],["5","Showdown"]]:[[""+games[game].cards,"Private"],["3","Flop"],["1","Turn"],["1","River"]]).map(([num,stage])=>
+        <span key={stage}><b>{num}</b>{stage}</span>)}</div>
+      <p>{draw?"Bet before and after the draw. Stand pat means keeping all five cards.":"Bet after each stage. The flop, turn and river add cards that everyone can use. After the last bet, players still in the hand show their cards."}</p>
+      <h3><i>3</i>Choose your move</h3>
+      <div className="moves">
+        <div><b>Check</b>Pass for free when there’s no bet to match.</div>
+        <div><b>Call</b>Match the bet. If you’ve paid 10 and the bet is 20, add 10.</div>
+        <div><b>Bet or raise</b>Start the betting or increase the total others must match.</div>
+        <div><b>Fold</b>Give up this hand. Keep your remaining chips for the next one.</div>
+      </div>
+      <h3>At your table · 2–{games[game].seats} players</h3>
+      <p>Copy the invite link and send it to your group. The host deals once two players have joined. New arrivals play the next hand.</p>
       <p>
         Everyone starts with 1,000 play chips. The two blinds post 10 and 20. The white D marks the
         dealer. With two players, the dealer posts the small blind.
-      </p>
-      <p>
-        Check to pass for free, call to match the bet, raise to a higher total, or fold to leave the
-        hand. The flop, turn and river reveal three cards, then one, then one, each followed by betting.
       </p>
       <p>
         Online turns last 45 seconds. If time runs out, you check when possible, fold when facing a bet,
@@ -227,7 +245,7 @@ function Guide({ hands }: { hands: boolean }) {
       </p>
       <h3>Winning</h3>
       <p>
-        Win by having the best five cards or being the last player standing. Ties split the pot. All-in
+        Ties split the pot. All-in
         players can only win chips up to the amount they matched from each opponent. Empty stacks refill
         before the next deal.
       </p>
@@ -571,6 +589,9 @@ export default function Home() {
       if (!r) history.replaceState(null, "", location.pathname)
     }
   }
+  useEffect(()=>{
+    if(new URLSearchParams(location.search).has("guide"))setModal("How to play")
+  },[])
   useEffect(() => {
     if (table.invite) setModal("Join table")
   }, [table.invite])
@@ -707,7 +728,7 @@ export default function Home() {
           ) : modal === "Hand history" ? (
             <ol>{r?.log.map((line, i) => <li key={i}>{line}</li>)}</ol>
           ) : (
-            <Guide hands={modal === "Hand rankings"} />
+            <Guide hands={modal === "Hand rankings"} initial={r?.game||game} rankings={()=>open("Hand rankings")} />
           )}
           {table.message && <p role="alert">{table.message}</p>}
         </Dialog>

@@ -1183,3 +1183,35 @@ output {
   .fullRing .seat {font-size:.83rem}
   .fullRing .cards {--size:46px}
 }
+dialog:has(.guide){width:min(635px,94%)}
+.guide p{margin:9px 0 17px}
+.guide h3,.outcome,.timeline,.switcher{display:flex;align-items:center;gap:10px}
+.guide h3{font-size:1.12rem}
+.guide h3 i{border-radius:50%;background:var(--gold);color:#122019;width:28px;flex-shrink:0;text-align:center;font:bold 1rem/28px var(--serif)}
+.switcher{gap:5px}
+.switcher button{flex:1;padding:0 5px;font-size:.93rem}
+.switcher button[aria-pressed=true]{color:var(--gold);border-color:var(--gold);background:#ffd0780c}
+.lesson{background:radial-gradient(ellipse,#175339,#082e20);padding:22px;border:1px solid #ffffff22;border-radius:15px}
+.lessonRow{display:grid;grid-template-columns:32% auto;align-items:center;gap:6px;margin-bottom:19px}
+.lesson .cards{--size:clamp(32px,8vw,52px);gap:9px}
+.kept .card{outline:2px solid var(--gold);outline-offset:1px}
+.unused{opacity:.48}
+.outcome{border-top:1px solid #fff3;padding-top:14px;color:var(--gold);flex-wrap:wrap}
+.outcome span{margin-left:auto;color:var(--cream)}
+.rankLink{color:var(--gold);border:none;background:none;margin:5px 0 14px;padding:0}
+.timeline{margin:19px 0 14px;justify-content:space-around;position:relative}
+.timeline:before{content:"";position:absolute;top:19px;left:15%;right:15%;border-top:1px dashed #ffd07899}
+.timeline span{text-align:center;position:relative;font-size:.88rem;flex:1}
+.timeline b{display:block;border-radius:50%;margin:0 auto 6px;width:40px;border:1px solid #ffce7699;background:#21362b;color:var(--gold);font:600 1rem/38px var(--serif)}
+.moves{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:18px 0 22px}
+.moves div{background:#ffffff0a;padding:13px;border-radius:10px;color:#d1ded6}
+.moves b{display:block;color:var(--gold);margin-bottom:3px}
+.moves div:last-child b{color:#ffad9f}
+@media(max-width:530px){
+ .lesson{padding:15px}
+ .lessonRow{grid-template-columns:auto;gap:12px}
+ .outcome{gap:7px}
+ .outcome span{width:100%}
+ .switcher button{font-size:.83rem}
+ .moves{grid-template-columns:1fr}
+}
