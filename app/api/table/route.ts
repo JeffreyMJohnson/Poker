@@ -103,7 +103,7 @@ export async function POST(request: Request) {
           dirty = true
         }
       }
-      i = r.players.findIndex((p) => p.token === c.token)
+      i = r.players.findIndex((p) => p.token === c.token && !p.left)
     }
     try {
       if (c.op === "join") i = join(r, c.name, c.token)
@@ -131,11 +131,11 @@ export async function POST(request: Request) {
             .run()
       if (!changed.meta.changes) continue
     }
-    return reply(
-      c.op === "leave"
-        ? { left: true }
-        : { code: c.code, room: view(r, i), version: row.version + Number(dirty), now },
-    )
+    if (c.op === "leave") return reply({ left: true })
+    // Settling a hand removes departed seats. Never redact with a pre-move index.
+    const me = r.players.findIndex((p) => p.token === c.token && !p.left)
+    if (me < 0) return fail("Your seat is no longer active. Rejoin with the code.", 403)
+    return reply({ code: c.code, room: view(r, me), version: row.version + Number(dirty), now })
   }
   return fail("Table busy. Please try again.", 409)
 }
