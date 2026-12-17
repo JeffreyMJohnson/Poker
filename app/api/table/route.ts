@@ -27,8 +27,13 @@ const command = z.discriminatedUnion("op", [
     .extend({ op: z.literal("create"), name: named, game: z.enum(["holdem", "omaha", "draw"]) }),
   base.extend({ op: z.literal("join"), name: named }),
   base.extend({ op: z.literal("poll") }),
+  base.omit({ token: true }).extend({ op: z.literal("watch") }),
   base.extend({ op: z.literal("leave") }),
-  base.extend({ op: z.literal("deal"), serial: z.number().int() }),
+  base.extend({
+    op: z.literal("deal"),
+    serial: z.number().int(),
+    game: z.enum(["holdem", "omaha", "draw"]).optional(),
+  }),
   base.extend({
     op: z.literal("move"),
     serial: z.number().int(),
@@ -77,6 +82,8 @@ export async function POST(request: Request) {
       .first<{ state: string; version: number }>()
     if (!row) return fail("Table not found. Check the code or create a new table.", 404)
     const r: Room = JSON.parse(row.state)
+    // A shared screen has no seat, sends no token, and never changes the room.
+    if (c.op === "watch") return reply({ code: c.code, room: view(r, -1), version: row.version, now })
     let dirty = c.op !== "poll"
     if (r.turn >= 0 && now >= r.deadline) {
       timeout(r)
@@ -105,7 +112,7 @@ export async function POST(request: Request) {
         if (c.serial !== r.serial) return fail("The turn changed. Check the table.", 409)
         if (c.op === "deal") {
           if (r.host !== i) return fail("Only the host can deal.", 403)
-          deal(r)
+          deal(r, c.game)
         } else act(r, i, c.move)
       }
     } catch (error) {

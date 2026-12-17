@@ -80,13 +80,31 @@ export function score(cards: number[]) {
   return result
 }
 
-export function best(hand: number[], board: number[]) {
-  if ((hand.length === 4 && board.length < 3) || hand.length + board.length < 5) return -1
+export function bestFive(hand: number[], board: number[]) {
+  if (!hand.length || (hand.length === 4 && board.length < 3) || hand.length + board.length < 5)
+    return { value: -1, cards: [] as number[] }
   const candidates =
     hand.length === 4
       ? choose(hand, 2).flatMap((pair) => choose(board, 3).map((triple) => pair.concat(triple)))
       : choose(hand.concat(board), 5)
-  return Math.max(...candidates.map(score))
+  let value = -1,
+    cards: number[] = []
+  for (const candidate of candidates) {
+    const s = score(candidate)
+    if (s > value) {
+      value = s
+      cards = candidate
+    }
+  }
+  // Group matching ranks first. A low ace comes last in a wheel.
+  const counts = Array(13).fill(0)
+  for (const c of cards) counts[c % 13]++
+  const wheel = [4, 8].includes(Math.floor(value / 15 ** 5)) && Math.floor(value / 15 ** 4) % 15 === 5
+  const weight = (c: number) => counts[c % 13] * 13 + (wheel && c % 13 === 12 ? -1 : c % 13)
+  return { value, cards: cards.sort((a, b) => weight(b) - weight(a)) }
+}
+export function best(hand: number[], board: number[]) {
+  return bestFive(hand, board).value
 }
 export function ranking(value: number) {
   return ranks[Math.floor(value / 15 ** 5)] || ""
@@ -124,6 +142,8 @@ function seat(name: string, token: string) {
     status: "Ready",
     actedAt: -1,
     won: 0,
+    refills: 0,
+    wins: 0,
   }
 }
 type Seat = ReturnType<typeof seat>
@@ -145,6 +165,7 @@ export function create(game: Game, name: string, token: string) {
     reveal: false,
     log: [] as string[],
     result: "",
+    recap: null as Recap | null,
   }
 }
 export type Room = ReturnType<typeof create>
@@ -196,9 +217,11 @@ function log(r: Room, text: string) {
   r.log = [text, ...r.log].slice(0, 32)
 }
 
-export function deal(r: Room) {
+export function deal(r: Room, game: Game = r.game) {
   check(r.turn < 0, "A hand is already running.")
   check(r.players.length >= 2, "Invite at least one other player.")
+  check(r.players.length <= games[game].seats, "This game has too few seats for the group.")
+  r.game = game
   r.number++
   r.board = []
   r.deck = shuffle()
@@ -211,6 +234,7 @@ export function deal(r: Room) {
   for (const p of r.players) {
     if (!p.stack) {
       p.stack = starting
+      p.refills = (p.refills || 0) + 1
       log(r, p.name + " refilled to 1,000")
     }
     p.bet = p.paid = p.won = 0
@@ -238,10 +262,20 @@ export function deal(r: Room) {
   advance(r, bb)
 }
 
+// The recap is also sent to the shared screen. Keep only public showdown
+// cards and pot awards, never a copy of a seat or a folded hand.
+type Recap = {
+  number: number
+  game: Game
+  rows: { name: string; cards: number[]; value: number; won: number }[]
+}
 export function settle(r: Room) {
   const contenders = r.players.filter(active)
   r.reveal = contenders.length > 1
-  const scores = r.players.map((p) => (r.reveal && active(p) ? best(p.hand, r.board) : 0))
+  const hands = r.players.map((p) =>
+    r.reveal && active(p) ? bestFive(p.hand, r.board) : { cards: [], value: -1 },
+  )
+  const scores = hands.map((h) => h.value)
   let previous = 0
   // Each distinct contribution closes a pot. Chips above the final call are returned.
   for (const cap of [...new Set(r.players.map((p) => p.paid))].sort((a, b) => a - b)) {
@@ -267,11 +301,20 @@ export function settle(r: Room) {
       p.won += share
     })
   }
-  for (const [i, p] of r.players.entries())
+  for (const [i, p] of r.players.entries()) {
     if (active(p)) p.status = r.reveal ? ranking(scores[i]) : "Uncontested"
+    if (p.won) p.wins = (p.wins || 0) + 1
+  }
+  r.recap = {
+    number: r.number,
+    game: r.game,
+    rows: r.players
+      .flatMap((p, i) => (active(p) ? [{ name: p.name, won: p.won, ...hands[i] }] : []))
+      .sort((a, b) => b.value - a.value),
+  }
   r.result = r.players
     .filter((p) => p.won)
-    .map((p) => p.name + " +" + p.won + " · " + p.status)
+    .map((p) => p.name + " wins " + p.won + " · " + p.status)
     .join("  /  ")
   log(r, r.result)
   r.turn = -1

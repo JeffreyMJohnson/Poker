@@ -27,6 +27,11 @@ for (const game of ["holdem", "omaha", "draw"]) {
     await request(3, "poll", {}, 403)
     await request(1, "deal", { serial: 0 }, 403)
     let { room } = await request(0, "deal", { serial: 0 })
+    const shared = await request(-1, "watch")
+    assert.equal(shared.room.me, -1)
+    assert.ok(shared.room.players.every((p) => p.hand.every((c) => c === -1)))
+    assert.ok(!("deck" in shared.room))
+    assert.equal((await request(0, "watch")).room.me, -1)
     assert.equal(room.players.length, 3)
     assert.ok(!("deck" in room))
     assert.ok(room.players[1].hand.every((x) => x === -1))
@@ -42,10 +47,15 @@ for (const game of ["holdem", "omaha", "draw"]) {
       if (!n) await request(turn, "move", data, 409)
     }
     assert.ok(room.reveal && room.result)
+    assert.equal((await request(-1, "watch")).room.recap.rows.length, 3)
     assert.equal(
       room.players.reduce((a, p) => a + p.stack, 0),
       3000,
     )
+    const variant = game === "holdem" ? "draw" : "holdem"
+    const switched = await request(0, "deal", { game: variant, serial: room.serial })
+    assert.equal(switched.room.game, variant)
+    assert.equal(switched.room.recap.game, game)
     await request(0, "leave")
     const current = (await request(1, "poll")).room
     assert.notEqual(current.players[current.host].name, "Host")

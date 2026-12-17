@@ -7,6 +7,7 @@ import {
   score,
   ranking,
   best,
+  bestFive,
   create,
   join,
   leave,
@@ -105,8 +106,9 @@ for (const game in games)
     for (let n = 2; n <= games[game].seats; n++) {
       const r = setup(game, n)
       for (let k = 0; k < 40; k++) {
+        // A forced all-in may settle inside deal(), before the first turn.
+        const total = k ? r.players.reduce((s, p) => s + (p.stack || 1000), 0) : 1000 * n
         if (k) deal(r)
-        const total = r.players.reduce((s, p) => s + p.stack + p.paid, 0)
         let turns = 0
         while (r.turn >= 0) {
           assert.ok(++turns < 250)
@@ -129,13 +131,76 @@ for (const game in games)
       }
     }
   })
-for (const [game,limit] of [["holdem",10],["omaha",9],["draw",6]]) {
-  test(game+" seats a full table and rejects an extra player",()=>{
-    const r=setup(game,limit)
-    assert.throws(()=>join(r,"Extra","overflow"),/full/)
-    while(r.turn>=0) act(r,r.turn,r.phase==="Draw"?{kind:"draw",discard:[0,1,2]}:{kind:"call"})
-    assert.equal(r.players.length,limit)
-    assert.equal(r.players.reduce((n,p)=>n+p.stack,0),limit*1000)
+test("a blind can complete the hand without any player action", () => {
+  const r = create("holdem", "A", "seat-A")
+  join(r, "B", "seat-B")
+  r.players[1].stack = 10
+  deal(r)
+  assert.equal(r.turn, -1)
+  assert.equal(r.players[0].stack + r.players[1].stack, 1010)
+  assert.equal(
+    r.recap.rows.reduce((sum, row) => sum + row.won, 0),
+    20,
+  )
+})
+test("a shared display receives neither private cards nor folded cards in recaps", () => {
+  const r = setup("holdem", 3)
+  const hidden = view(r, -1)
+  assert.equal(hidden.me, -1)
+  assert.ok(hidden.players.every((p) => p.hand.every((c) => c === -1)))
+  assert.ok(!("deck" in hidden) && !JSON.stringify(hidden).includes("secret"))
+  const folded = r.players[r.turn].name
+  act(r, r.turn, { kind: "fold" })
+  while (r.turn >= 0) act(r, r.turn, { kind: "call" })
+  const shown = view(r, -1)
+  assert.ok(shown.players.find((p) => p.name === folded).hand.every((c) => c === -1))
+  assert.ok(shown.recap.rows.every((p) => p.name !== folded && p.cards.length === 5))
+  const old = structuredClone(shown.recap)
+  deal(r, "omaha")
+  assert.deepEqual(view(r, -1).recap, old)
+  assert.ok(view(r, -1).players.every((p) => p.hand.length === 4 && p.hand.every((c) => c === -1)))
+})
+test("uncontested pots never reveal a hand and empty stacks count as refills", () => {
+  const r = setup("draw", 2)
+  act(r, r.turn, { kind: "fold" })
+  assert.deepEqual(view(r, -1).recap.rows[0].cards, [])
+  assert.equal(r.players[1].wins, 1)
+  r.players[0].stack = 0
+  deal(r, "holdem")
+  assert.equal(r.players[0].refills, 1)
+  assert.equal(r.players[0].stack + r.players[0].paid, 1000)
+  assert.throws(() => deal(r, "draw"), /already running/)
+})
+test("a switch to a smaller game cannot displace anyone", () => {
+  const r = setup("holdem", 10)
+  while (r.turn >= 0) act(r, r.turn, { kind: "call" })
+  assert.throws(() => deal(r, "draw"), /too few seats/)
+  assert.equal(r.game, "holdem")
+  assert.equal(r.players.length, 10)
+})
+test("review picks the exact winning five for a wheel and Omaha", () => {
+  const wheel = bestFive(cards("A♠ 2♠"), cards("3♦ 4♣ 5♥ 9♣ J♣"))
+  assert.deepEqual(wheel.cards, cards("5♥ 4♣ 3♦ 2♠ A♠"))
+  const hand = cards("K♣ K♥ 5♠ J♦")
+  const result = bestFive(hand, cards("K♠ 9♦ 3♣ 9♠ 2♥"))
+  assert.equal(result.cards.filter((c) => hand.includes(c)).length, 2)
+  assert.equal(ranking(result.value), "Full house")
+})
+for (const [game, limit] of [
+  ["holdem", 10],
+  ["omaha", 9],
+  ["draw", 6],
+]) {
+  test(game + " seats a full table and rejects an extra player", () => {
+    const r = setup(game, limit)
+    assert.throws(() => join(r, "Extra", "overflow"), /full/)
+    while (r.turn >= 0)
+      act(r, r.turn, r.phase === "Draw" ? { kind: "draw", discard: [0, 1, 2] } : { kind: "call" })
+    assert.equal(r.players.length, limit)
+    assert.equal(
+      r.players.reduce((n, p) => n + p.stack, 0),
+      limit * 1000,
+    )
     assert.ok(r.reveal)
   })
 }
