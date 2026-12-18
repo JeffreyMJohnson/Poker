@@ -8,6 +8,7 @@ const seeded = (s) => () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2
 function start(game, seats) {
   const r = create(game, "Human", "H")
   for (let i = 1; i < seats; i++) join(r, "Guest " + i, "token-" + i)
+  r.dealer = seats - 1 // Start every position-sensitive comparison with the human on the button.
   deal(r)
   return r
 }

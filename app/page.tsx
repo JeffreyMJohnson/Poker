@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import {
   BookOpen,
+  Shuffle,
   Layers,
   Plus,
   LogIn,
@@ -33,11 +34,14 @@ import {
   suits,
   best,
   ranking,
+  isDealing,
   options,
   type Game,
   type View,
   type Move,
 } from "../lib/poker"
+import { HouseArt } from "./house-art"
+import { DealAnimation } from "./deal"
 import { Controller } from "./controller"
 import { Regulars, Portrait, MeetButton } from "./regulars"
 import { useTable } from "./use-table"
@@ -81,16 +85,13 @@ function Lobby({ open, practice }: { open: (m: string) => void; practice: (id: G
   return (
     <main className="lobby wrap">
       <section className="hero">
-        {/* eslint-disable-next-line @next/next/no-img-element -- Pages serves the optimized WebP directly. */}
-        <img className="heroPhoto" src="./felt.webp" alt="" />
+        <HouseArt />
         <div className="intro">
           <div className="suits" aria-hidden="true">
             ♠ ♥ ♣ ♦
           </div>
-          <h1>
-            Poker with <em>friends.</em>
-          </h1>
-          <p>Private tables, play chips, and bragging rights.</p>
+          <h1>Play with friends</h1>
+          <p>Start a private poker table for up to 10 players.</p>
           <div className="actions">
             <button className="gold" onClick={() => open("Create table")}>
               <Plus />
@@ -151,6 +152,10 @@ function Lobby({ open, practice }: { open: (m: string) => void; practice: (id: G
       <footer>
         <Coins />
         Play chips only · No real money
+        <button onClick={() => open("How cards are dealt")}>
+          <Shuffle />
+          How cards are dealt
+        </button>
       </footer>
     </main>
   )
@@ -230,8 +235,7 @@ function Guide({ hands, initial, rankings }: { hands: boolean; initial: Game; ra
         ))}
       </div>
       <p>
-        Win the pot of chips by making the best five-card hand or by being the last player who hasn’t
-        folded.
+        Win the pot of chips by making the best five-card hand or by being the last player who hasn’t folded.
       </p>
       <h3>
         <i>1</i>See how a hand comes together
@@ -311,16 +315,16 @@ function Guide({ hands, initial, rankings }: { hands: boolean; initial: Game; ra
         arrivals play the next hand.
       </p>
       <p>
-        Everyone starts with 1,000 play chips. The two blinds post 10 and 20. The white D marks the
-        dealer. With two players, the dealer posts the small blind.
+        Everyone starts with 1,000 play chips. The two blinds post 10 and 20. The white D marks the dealer.
+        With two players, the dealer posts the small blind.
       </p>
       <p>
-        Online turns last 45 seconds. If time runs out, you check when possible, fold when facing a bet,
-        or keep all five cards during a draw. Practice has no timer.
+        Online turns last 45 seconds. If time runs out, you check when possible, fold when facing a bet, or
+        keep all five cards during a draw. Practice has no timer.
       </p>
       <p>
-        Lost your connection? Reopen the invite in the same browser. Between hands, another player
-        can take over hosting after 35 seconds of inactivity. Your seat is held for 90 seconds.
+        Lost your connection? Reopen the invite in the same browser. Between hands, another player can take
+        over hosting after 35 seconds of inactivity. Your seat is held for 90 seconds.
       </p>
       <h3>Winning</h3>
       <p>
@@ -329,15 +333,25 @@ function Guide({ hands, initial, rankings }: { hands: boolean; initial: Game; ra
       </p>
       <h3>Playing with a controller</h3>
       <p>
-        Press a button to start. Move with the D-pad or left stick. Use A / Cross to select and B /
-        Circle to go back. Bumpers cycle through controls. Use the right stick to scroll. Select an input
-        to type or change its value.
+        Press a button to start. Move with the D-pad or left stick. Use A / Cross to select and B / Circle to
+        go back. Bumpers cycle through controls. Use the right stick to scroll. Select an input to type or
+        change its value.
       </p>
     </div>
   )
 }
 
-function Controls({ r, play, busy }: { r: View; play: (m: Move) => void; busy: boolean }) {
+function Controls({
+  r,
+  play,
+  busy,
+  dealing,
+}: {
+  r: View
+  play: (m: Move) => void
+  busy: boolean
+  dealing: boolean
+}) {
   const [selected, setSelected] = useState<number[]>([])
   const [amount, setAmount] = useState("")
   const [raising, setRaising] = useState(false)
@@ -345,11 +359,12 @@ function Controls({ r, play, busy }: { r: View; play: (m: Move) => void; busy: b
   const turn = r.turn === r.me
   const drawing = turn && r.phase === "Draw"
   const { cost, min, max, canRaise } = turn ? options(r) : { cost: 0, min: 0, max: 0, canRaise: false }
-  const label = mine.folded ? "Folded" : ranking(best(mine.hand, r.board))
+  const potAfterCall = r.players.reduce((sum, p) => sum + p.paid, cost)
+  const label = dealing ? "Dealing…" : mine.folded ? "Folded" : ranking(best(mine.hand, r.board))
   return (
     <div className="controls">
       {mine.hand.length > 0 && (
-        <div className="myhand">
+        <div className="myhand" aria-hidden={dealing}>
           <div className="cards">
             {mine.hand.map((c, i) =>
               drawing ? (
@@ -358,9 +373,7 @@ function Controls({ r, play, busy }: { r: View; play: (m: Move) => void; busy: b
                   aria-pressed={selected.includes(i)}
                   disabled={!selected.includes(i) && selected.length === 3}
                   onClick={() =>
-                    setSelected(
-                      selected.includes(i) ? selected.filter((x) => x !== i) : [...selected, i],
-                    )
+                    setSelected(selected.includes(i) ? selected.filter((x) => x !== i) : [...selected, i])
                   }
                 >
                   <Card value={face(c)} />
@@ -380,11 +393,7 @@ function Controls({ r, play, busy }: { r: View; play: (m: Move) => void; busy: b
       )}
       {turn ? (
         drawing ? (
-          <button
-            className="gold"
-            disabled={busy}
-            onClick={() => play({ kind: "draw", discard: selected })}
-          >
+          <button className="gold" disabled={busy} onClick={() => play({ kind: "draw", discard: selected })}>
             {selected.length ? "Draw " + selected.length : "Stand pat"}
           </button>
         ) : raising ? (
@@ -406,9 +415,26 @@ function Controls({ r, play, busy }: { r: View; play: (m: Move) => void; busy: b
                 required
               />
             </label>
-            <button type="button" onClick={() => setAmount(String(max))}>
-              All in
-            </button>
+            <div className="amounts">
+              {[
+                ["Min", min],
+                ["½ pot", r.price + Math.round(potAfterCall / 2)],
+                ["Pot", r.price + potAfterCall],
+                ["All in", max],
+              ].map(([name, value]) => {
+                const total = Math.min(max, Math.max(min, Number(value)))
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    title={name + " · " + total}
+                    onClick={() => setAmount(String(total))}
+                  >
+                    {name}
+                  </button>
+                )
+              })}
+            </div>
             <button className="gold" disabled={busy}>
               Confirm
             </button>
@@ -422,18 +448,18 @@ function Controls({ r, play, busy }: { r: View; play: (m: Move) => void; busy: b
             </button>
           </form>
         ) : (
-          <div className="actions">
+          <div className="actions" aria-label="Betting actions">
             {cost > 0 && (
               <button className="fold" disabled={busy} onClick={() => play({ kind: "fold" })}>
                 Fold
               </button>
             )}
-            <button disabled={busy} onClick={() => play({ kind: "call" })}>
+            <button className="gold" disabled={busy} onClick={() => play({ kind: "call" })}>
               {cost ? (cost === mine.stack ? "All in " : "Call ") + cost : "Check"}
             </button>
             {canRaise && (
               <button
-                className="gold"
+                className="bet"
                 disabled={busy}
                 onClick={() => {
                   setAmount(String(min))
@@ -447,7 +473,11 @@ function Controls({ r, play, busy }: { r: View; play: (m: Move) => void; busy: b
         )
       ) : r.turn >= 0 ? (
         <span className="muted">
-          {mine.hand.length ? r.players[r.turn].name + " is thinking…" : "You’ll play the next hand"}
+          {dealing
+            ? "Dealing cards"
+            : mine.hand.length
+              ? r.players[r.turn].name + " is thinking…"
+              : "You’ll play the next hand"}
         </span>
       ) : null}
     </div>
@@ -471,7 +501,17 @@ function Clock({ deadline, serverTime }: { deadline: number; serverTime: number 
   )
 }
 type TableState = ReturnType<typeof useTable>
-function Table({ table, open }: { table: TableState; open: (s: string) => void }) {
+function Table({
+  table,
+  open,
+  dealing,
+  finish,
+}: {
+  table: TableState
+  open: (s: string) => void
+  dealing: boolean
+  finish: (start: number) => void
+}) {
   const { play, busy, offline } = table
   const { room: r, code, now } = table.state!
   const practice = code === "practice"
@@ -541,7 +581,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
           </small>
         </div>
         <div className="actions">
-          {!practice && (
+          {!practice && !waiting && !watching && (
             <button onClick={copy} title="Copy invite link">
               {copied ? <Check /> : <Copy />}
               {copied ? "Copied" : code}
@@ -567,44 +607,63 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
       )}
       {waiting ? (
         <section className="waiting">
-          <div className="suits">♠ ♥ ♣ ♦</div>
-          <h2>{n === 1 ? "Invite your friends" : "Ready to play"}</h2>
-          <JoinCode code={code} />
-          <div className="actions">
-            <button onClick={copy}>
-              {copied ? <Check /> : <Copy />}
-              {copied ? "Link copied" : "Copy invite link"}
-            </button>
-            {!watching && (
-              <button onClick={() => open("Huddle screen")}>
-                <Monitor />
-                Huddle screen
+          <div className="invitePanel">
+            <h2>Invite your friends</h2>
+            <JoinCode code={code} />
+            <div className="actions">
+              <button onClick={copy}>
+                {copied ? <Check /> : <Copy />}
+                {copied ? "Link copied" : "Copy invite link"}
               </button>
-            )}
+              {!watching && (
+                <button onClick={() => open("Huddle screen")}>
+                  <Monitor />
+                  Huddle screen
+                </button>
+              )}
+            </div>
           </div>
-          <div className="roster">
-            {r.players.map((p, i) => (
-              <span key={i}>
-                {i === r.host ? <Crown /> : <Users />}
-                {p.name}
-                {i === r.me ? " (you)" : ""}
-                {p.away && <small> · Away</small>}
-              </span>
-            ))}
+          <div className="guestPanel">
+            <h2>
+              At the table{" "}
+              <small>
+                {n} / {game.seats}
+              </small>
+            </h2>
+            <div className="roster">
+              {r.players.map((p, i) => (
+                <span key={i}>
+                  {i === r.host ? <Crown /> : <Users />}
+                  {p.name}
+                  {i === r.me ? " (you)" : ""}
+                  {p.away && <small> · Away</small>}
+                </span>
+              ))}
+            </div>
+            {dealButton}
+            {n < 2 && <small>One more player needed to deal.</small>}
           </div>
-          {dealButton}
-          {n < 2 && <small>At least 2 players needed</small>}
         </section>
       ) : (
         <>
           <div className={n >= 7 ? "felt fullRing" : n >= 5 ? "felt sixMax" : "felt"}>
-            <div className="status" aria-live="polite">
-              Hand {r.number} · {r.phase}
-              {!idle && !practice && <Clock deadline={r.deadline} serverTime={now} />}
+            <div className="status">
+              <span aria-live="polite">
+                Hand {r.number} <i /> {dealing ? "Dealing" : r.phase}{" "}
+                {!dealing && r.me >= 0 && r.turn === r.me && <b>Your turn</b>}
+              </span>
+              {!idle && !practice && (
+                <span hidden={dealing}>
+                  <Clock key={r.serial} deadline={r.deadline} serverTime={now} />
+                </span>
+              )}
             </div>
-            <div className="oval">
+            <div className="oval" style={{ "--across": Math.ceil(n / 2) } as CSSProperties}>
               <div className="board">
-                <b>{idle ? "Hand complete" : "Pot · " + pot.toLocaleString()}</b>
+                <b className="pot">
+                  {idle ? <Trophy /> : <i aria-hidden="true" />}
+                  {idle ? "Hand complete" : "Pot " + pot.toLocaleString()}
+                </b>
                 {r.game !== "draw" && (
                   <div className="cards">
                     {[0, 1, 2, 3, 4].map((i) =>
@@ -617,27 +676,43 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
                   </div>
                 )}
                 {r.game === "draw" && <h2>Five Card Draw</h2>}
-                <div className="last">{idle ? r.result : r.log[0]}</div>
+                <div className="last">{idle ? r.result : dealing ? "One card per seat" : r.log[0]}</div>
               </div>
               {r.players.map((p, i) => {
-                const angle = (((i - Math.max(0, r.me) + n) % n) / n) * 2 * Math.PI
+                const pos = (i - Math.max(0, r.me) + n) % n
+                const angle = (pos / n) * 2 * Math.PI
+                // On compact tables, read across the top and back along the bottom.
+                const leftOfMe = Math.floor(n / 4)
+                const offset = (pos - leftOfMe - 1 + n) % n
+                const above = offset < Math.ceil(n / 2)
                 return (
                   <div
                     key={i}
+                    data-seat={i}
                     className={
                       "seat" +
-                      (practice && i === n / 2 ? " topBot" : "") +
+                      (!above && n % 2 === 1 ? (n === 3 ? " soloSeat" : " insetSeat") : "") +
+                      (i === r.me ? " mine" : "") +
                       (p.folded ? " folded" : "") +
-                      (r.turn === i ? " current" : "") +
+                      (!dealing && r.turn === i ? " current" : "") +
                       (p.won ? " won" : "")
                     }
-                    style={{
-                      left: 50 - 49 * Math.sin(angle) + "%",
-                      top: 50 + 49 * Math.cos(angle) + "%",
-                    }}
+                    style={
+                      {
+                        left: 50 - 49 * Math.sin(angle) + "%",
+                        top: 50 + 49 * Math.cos(angle) + "%",
+                        "--col": above ? offset + 1 : n - offset,
+                        "--row": above ? 1 : 3,
+                      } as CSSProperties
+                    }
                   >
                     {practice && i > 0 && <Portrait id={table.lineup[i - 1]} />}
-                    {i !== r.me && !idle && !p.folded && !practice && (
+                    {r.dealer === i && (
+                      <i className="dealer" title="Dealer">
+                        D
+                      </i>
+                    )}
+                    {i !== r.me && !idle && !p.folded && (
                       <div className="backs" aria-hidden="true">
                         {p.hand.map((_, j) => (
                           <i
@@ -647,12 +722,9 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
                         ))}
                       </div>
                     )}
-                    <strong title={p.name}>
-                      {r.dealer === i && <i>D</i>}
-                      {i === r.me ? "You" : p.name}
-                    </strong>
-                    <span>
-                      {p.stack.toLocaleString()} {p.bet && !idle ? " · Bet " + p.bet : ""}
+                    <strong title={p.name}>{i === r.me ? "You" : p.name}</strong>
+                    <span className="stack">
+                      {p.stack.toLocaleString()} {p.bet && !idle ? <em>{p.bet} in</em> : ""}
                     </span>
                     {r.reveal && !p.folded && i !== r.me && (
                       <div className="shown">
@@ -666,12 +738,12 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
                     <small>
                       {p.won
                         ? "Won " + p.won
-                        : r.turn === i
+                        : !dealing && r.turn === i
                           ? p.away
                             ? "Away"
                             : i === r.me
-                            ? "Your turn"
-                            : "Thinking…"
+                              ? "Your turn"
+                              : "Thinking…"
                           : p.status}
                     </small>
                   </div>
@@ -681,7 +753,13 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
           </div>
           {!watching && (
             <div className="tray">
-              <Controls key={r.serial} r={r} busy={busy || offline} play={play} />
+              <Controls
+                key={r.serial}
+                r={r}
+                dealing={dealing}
+                busy={busy || offline || dealing}
+                play={play}
+              />
               {idle && dealButton}
             </div>
           )}
@@ -692,17 +770,23 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
                 Inside the hand
               </button>
             )}
-            {r.recap && (
+            {!watching && r.recap && (
               <button onClick={() => open("Hand review")}>
                 <ListChecks />
                 {idle ? "Why this hand won" : "Last hand"}
               </button>
             )}
-            <button onClick={() => open("Standings")}>
-              <Trophy />
-              Standings
-            </button>
+            {!watching && (
+              <button onClick={() => open("Standings")}>
+                <Trophy />
+                Standings
+              </button>
+            )}
             {practice && <MeetButton open={open} />}
+            <button onClick={() => open("How cards are dealt")}>
+              <Shuffle />
+              How cards are dealt
+            </button>
             {!practice && !watching && (
               <button onClick={() => open("Huddle screen")}>
                 <Monitor />
@@ -710,6 +794,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
               </button>
             )}
           </div>
+          {dealing && <DealAnimation key={r.dealtAt} room={r} now={now} finish={finish} />}
           {watching && (
             <div className="castFoot">
               {idle && r.recap ? <RecapPanel recap={r.recap} /> : <Standings room={r} />}
@@ -754,17 +839,18 @@ export default function Home() {
       if (!r) history.replaceState(null, "", location.pathname)
     }
   }
-  const myTurn = !!r && r.me >= 0 && r.turn === r.me
+  const [finished, finish] = useState(0)
+  const dealing = !!r && isDealing(r, table.state!.now) && finished !== r.dealtAt
+  const myTurn = !!r && !dealing && r.me >= 0 && r.turn === r.me
   useEffect(() => {
     if (sound && myTurn) chime()
   }, [myTurn, r?.serial, sound])
   useEffect(() => {
-    document.title =
-      myTurn
-        ? "Your turn · Huddle Poker"
-        : table.watch
-          ? "Huddle screen · Huddle Poker"
-          : "Huddle Poker"
+    document.title = myTurn
+      ? "Your turn · Huddle Poker"
+      : table.watch
+        ? "Huddle screen · Huddle Poker"
+        : "Huddle Poker"
   }, [myTurn, table.watch])
   return (
     <>
@@ -784,22 +870,24 @@ export default function Home() {
             <Layers />
             <span>Hand rankings</span>
           </button>
-          <button
-            className="icon"
-            title={sound ? "Mute turn sound" : "Enable turn sound"}
-            aria-label="Turn sound"
-            aria-pressed={sound}
-            onClick={() => {
-              if (!sound && (!r || r.turn !== r.me)) chime()
-              setSound(!sound)
-            }}
-          >
-            {sound ? <Volume2 /> : <VolumeOff />}
-          </button>
+          {!table.watch && (
+            <button
+              className="icon"
+              title={sound ? "Mute turn sound" : "Enable turn sound"}
+              aria-label="Turn sound"
+              aria-pressed={sound}
+              onClick={() => {
+                if (!sound && (!r || r.turn !== r.me)) chime()
+                setSound(!sound)
+              }}
+            >
+              {sound ? <Volume2 /> : <VolumeOff />}
+            </button>
+          )}
         </nav>
       </header>
       {r ? (
-        <Table table={table} open={open} />
+        <Table table={table} open={open} dealing={dealing} finish={finish} />
       ) : table.watch ? (
         <main className="wrap table">
           <h2>
@@ -923,8 +1011,36 @@ export default function Home() {
             <Standings room={r} />
           ) : modal === "Hand review" && r?.recap ? (
             <RecapPanel recap={r.recap} />
+          ) : modal === "How cards are dealt" ? (
+            <div className="fairDeal">
+              <h3>A fresh deck every hand</h3>
+              <p>
+                The game shuffles all 52 cards before the deal using a cryptographic random number generator.
+                The host starts the hand but can’t choose the cards.
+              </p>
+              <h3>One card at a time</h3>
+              <p>
+                The first dealer is chosen at random. Look for the white D. Cards go clockwise, starting with
+                the next seat. Everyone gets one before anyone gets a second. The order is set before the
+                cards move on screen.
+              </p>
+              <h3>Who can see what?</h3>
+              <p>
+                At a multiplayer table, the server keeps the deck and sends only your own private cards to
+                you. The shared screen shows no private cards. At showdown, the remaining hands turn face up.
+              </p>
+              <p>
+                Practice runs on your device. Each opponent makes decisions using its own cards and public
+                information.
+              </p>
+              <small>Play chips only. Players can’t independently verify the server’s shuffle.</small>
+            </div>
           ) : modal === "Hand history" ? (
-            <ol>{r?.log.map((line, i) => <li key={i}>{line}</li>)}</ol>
+            <ol>
+              {r?.log.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ol>
           ) : (
             <Guide
               hands={modal === "Hand rankings"}

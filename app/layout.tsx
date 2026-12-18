@@ -1,4 +1,5 @@
 import "./globals.css"
+import "./dialogs.css"
 export const metadata = {
   title: "Huddle Poker",
   description: "Play Texas Hold’em, Omaha and Five Card Draw together with play chips.",

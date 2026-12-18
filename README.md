@@ -12,6 +12,14 @@ Create a table, choose a nickname and game, then share the invite link. Two play
 
 All games use no-limit betting, 10/20 blinds and 1,000 play chips per player. Empty stacks refill at the next deal. No currency, payouts or account registration.
 
+## The deal
+
+The first dealer is chosen randomly. The button moves clockwise each hand. When the table drops to two players, the previous big blind gets the button and posts the small blind if still seated.
+
+The dealer uses Fisher–Yates with rejection sampling from Web Crypto to shuffle all 52 cards. The engine and animation follow one sequence, starting left of the button and dealing one card per seat on each pass. The first turn gets its full 45 seconds after the deal. The display compensates for polling delay, skips stale animations and respects reduced motion.
+
+The multiplayer server keeps the deck private. Players can check the button and first recipient in hand history but cannot independently verify the server's shuffle.
+
 ## Practice
 
 Choose a game tile to face all three opponents. Open **Meet the regulars** to pick a game and challenge one opponent. Juno waits for stronger openings, Milo bluffs and pressures checked pots, and Pip likes to call and chase draws. **Inside the hand** explains a decision from each opponent after the hand ends.
@@ -59,6 +67,6 @@ In a second terminal, run `node tests/multiplayer.mjs` for all three games and `
 ## Publishing
 
 - Deploy the Worker and schema through Sites using the project in `.openai/hosting.json`.
-- Run `npm run pages` to bundle the same React frontend into `out/`. Copy the generated files, including both WebP assets, into `poker/` in the personal Pages repository. Do not copy local credentials, development databases or source files.
+- Run `npm run pages` to bundle the same React frontend into `out/`. Publish the generated HTML, JavaScript, CSS, favicon, regulars portrait sheet, fonts and corresponding license files to `poker/` in the personal Pages repository. Do not copy local credentials, development databases or source files.
 - If either host changes, update the API URL in `app/use-table.ts` and the allowed origin in `app/api/table/route.ts` and the HTTP tests.
 - Test an invite in a separate browser profile. Verify a ten-seat Hold’em game, mobile layout and controller input before a group session.

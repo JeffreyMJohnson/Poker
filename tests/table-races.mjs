@@ -1,5 +1,6 @@
 // Run against the built Worker. Each scenario owns its table and releases every seat.
 import assert from "node:assert/strict"
+import { setTimeout as pause } from "node:timers/promises"
 
 const endpoint = new URL("/api/table", process.argv[2] || "http://127.0.0.1:8790")
 async function scenario(test) {
@@ -28,6 +29,7 @@ async function scenario(test) {
           assert.ok(p.hand.every((c) => c === -1))
       })
     }
+    if (op === "deal" && res.ok) await pause(data.room.deadline - data.now - 45000 + 50)
     return { status: res.status, ...data }
   }
   async function ok(...args) {
@@ -86,9 +88,10 @@ await scenario(async ({ send, ok }) => {
   await ok(0, "leave")
   const next = await ok(1, "poll")
   assert.equal(next.host, next.me)
-  assert.equal(next.turn, next.me)
+  assert.equal(next.turn, hand.turn === 0 ? 1 : hand.turn)
   assert.equal((await send(0, "poll")).status, 403)
-  const end = await ok(1, "move", { serial: next.serial, move: { kind: "fold" } })
+  await ok(next.turn, "move", { serial: next.serial, move: { kind: "fold" } })
+  const end = await ok(1, "poll")
   assert.equal(end.turn, -1)
   assert.equal(end.host, end.me)
   assert.equal(end.players.length, 3)
@@ -105,12 +108,18 @@ if (process.argv.includes("--timers")) {
   await scenario(async ({ ok, send }) => {
     await ok(1, "join", { name: "P1" })
     await ok(2, "join", { name: "P2" })
-    const start = await ok(0, "deal", { serial: 0 })
+    // Whichever seat drew the button, leave P0 facing a bet and P1 next to act.
+    let start = await ok(0, "deal", { serial: 0 })
+    if (start.turn === 1)
+      start = await ok(1, "move", { serial: start.serial, move: { kind: "call" } })
+    if (start.turn === 2)
+      start = await ok(2, "move", { serial: start.serial, move: { kind: "raise", total: 40 } })
     assert.equal(start.turn, 0)
+    assert.ok(start.price > start.players[0].bet)
+    // Allow the deal to finish before the first 45-second clock expires.
     // Only P1 stays connected. Keep its heartbeat fresh while the others go silent.
-    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     for (let i = 0; i < 3; i++) {
-      await pause(15500)
+      await pause(16000)
       await ok(1, "poll")
     }
     const current = await ok(1, "poll")

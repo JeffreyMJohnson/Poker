@@ -13,6 +13,8 @@ import {
   leave,
   refreshSeats,
   deal,
+  dealSequence,
+  isDealing,
   view,
   act,
   options,
@@ -20,9 +22,14 @@ import {
   settle,
 } from "../lib/poker.ts"
 const cards = (s) => s.split(" ").map(([f, u]) => faces.indexOf(f) + 13 * suits.indexOf(u))
-function setup(game, count) {
+function table(game, count) {
   const r = create(game, "host", "secret-host")
   for (let i = 1; i < count; i++) join(r, "Guest " + i, "secret-" + i)
+  r.dealer = count - 1 // Rotate to seat zero for position-sensitive fixtures.
+  return r
+}
+function setup(game, count) {
+  const r = table(game, count)
   deal(r)
   return r
 }
@@ -54,6 +61,26 @@ test("Omaha must use exactly two cards", () => {
   assert.equal(ranking(best(cards("2♦ 3♦ 2♠ 3♥"), board)), "One pair")
   assert.equal(ranking(best(cards("9♣ 8♣ 2♠ 3♥"), board)), "Straight flush")
 })
+test("the opening button samples every seat without modulo bias, then rotates", (t) => {
+  const samples = []
+  t.mock.method(crypto, "getRandomValues", (out) => {
+    out[0] = samples.shift() ?? 0
+    return out
+  })
+  for (let button = 0; button < 3; button++) {
+    const r = create("holdem", "Host", "h")
+    join(r, "East", "e")
+    join(r, "West", "w")
+    // The maximum 32-bit value would bias a three-way draw toward seat 0.
+    samples.push(0xffffffff, button + 3)
+    deal(r)
+    assert.equal(r.dealer, button)
+    assert.equal(r.turn, button)
+    while (r.turn >= 0) act(r, r.turn, { kind: "fold" })
+    deal(r)
+    assert.equal(r.dealer, (button + 1) % 3)
+  }
+})
 test("heads up action and redaction", () => {
   const r = setup("holdem", 2)
   assert.equal(r.turn, 0)
@@ -69,6 +96,26 @@ test("heads up action and redaction", () => {
   assert.ok(!r.reveal)
   assert.equal(r.players[0].stack, 1020)
 })
+test("the surviving big blind gets the heads-up button even when seats shift", () => {
+  for (const duringHand of [true, false]) {
+    for (const departing of [0, 1]) {
+      const r = setup("holdem", 3)
+      const big = r.players[2]
+      assert.equal(big.bet, 20)
+      if (duringHand) leave(r, departing)
+      while (r.turn >= 0) act(r, r.turn, { kind: "fold" })
+      if (!duringHand) leave(r, departing)
+      deal(r)
+      assert.equal(r.players[r.dealer], big)
+      assert.equal(r.turn, r.dealer)
+      assert.equal(big.bet, 10)
+      act(r, r.turn, { kind: "fold" })
+      deal(r)
+      assert.notEqual(r.players[r.dealer], big)
+      assert.equal(big.bet, 20)
+    }
+  }
+})
 test("split main pot, side pot and uncalled excess", () => {
   const r = setup("holdem", 4)
   r.board = cards("2♠ 3♠ 7♣ K♥ Q♦")
@@ -83,7 +130,13 @@ test("split main pot, side pot and uncalled excess", () => {
 })
 test("host leaves and late arrivals wait for the next hand", () => {
   const r = setup("draw", 2)
+  const { dealtAt, dealSerial, deadline } = r
   join(r, "late", "new")
+  assert.equal(r.dealtSeats, 2)
+  assert.equal(r.dealtAt, dealtAt)
+  assert.equal(r.dealSerial, dealSerial)
+  assert.equal(r.deadline, deadline)
+  assert.deepEqual(r.players[2].hand, [])
   leave(r, 0)
   assert.equal(r.turn, -1)
   assert.equal(r.players[r.host].name, "Guest 1")
@@ -136,9 +189,7 @@ test("an absent player is never removed before a showdown and a short outage kee
   assert.equal(r.players[0].name, "host")
 })
 test("leaving out of turn cannot force a meaningless bet against an all-in", () => {
-  const r = create("holdem", "Host", "h")
-  join(r, "Small", "s")
-  join(r, "Big", "b")
+  const r = table("holdem", 3)
   r.players[0].stack = 20
   deal(r)
   act(r, 0, { kind: "call" })
@@ -151,9 +202,7 @@ test("leaving out of turn cannot force a meaningless bet against an all-in", () 
   assert.equal(r.players.reduce((sum, p) => sum + p.stack, 0), 1040)
 })
 test("a departing raiser leaves only the outstanding all-in to call, with the original clock", () => {
-  const r = create("holdem", "Host", "h")
-  join(r, "Small", "s")
-  join(r, "Big", "b")
+  const r = table("holdem", 3)
   r.players[0].stack = 100
   deal(r)
   act(r, 0, { kind: "raise", total: 100 })
@@ -165,7 +214,7 @@ test("a departing raiser leaves only the outstanding all-in to call, with the or
   assert.equal(options(r).canRaise, false)
   assert.equal(r.deadline, deadline)
   assert.ok(r.serial > serial)
-  assert.throws(() => join(r, "Stale", "s"), /previous seat/)
+  assert.throws(() => join(r, "Stale", r.players[1].token), /previous seat/)
   act(r, 2, { kind: "call" })
   assert.equal(r.turn, -1)
 })
@@ -202,8 +251,7 @@ for (const game in games)
     }
   })
 test("a blind can complete the hand without any player action", () => {
-  const r = create("holdem", "A", "seat-A")
-  join(r, "B", "seat-B")
+  const r = table("holdem", 2)
   r.players[1].stack = 10
   deal(r)
   assert.equal(r.turn, -1)
@@ -261,6 +309,63 @@ for (const [game, limit] of [
   ["omaha", 9],
   ["draw", 6],
 ]) {
+  test(game + " deals clockwise in sync with the animation and protects every seat", (t) => {
+    // Reject the first out-of-range sample, then swap each card with itself
+    // in Fisher–Yates. The resulting deck is exactly 0 through 51.
+    let sample
+    t.mock.method(crypto, "getRandomValues", (out) => {
+      out[0] = sample === 52 ? 0xffffffff : sample
+      sample--
+      return out
+    })
+    for (let seats = 2; seats <= limit; seats++) {
+      const r = table(game, seats)
+      for (let dealer = 0; dealer < seats; dealer++) {
+        sample = 52
+        deal(r)
+        assert.equal(sample, 0)
+        assert.equal(r.dealer, dealer)
+        assert.equal(r.dealtSeats, seats)
+        assert.equal(r.dealSerial, r.serial)
+        const { cards: sequence, duration } = dealSequence(seats, dealer, game)
+        assert.equal(
+          r.log[1],
+          `Button · ${r.players[dealer].name} / First card · ${r.players[(dealer + 1) % seats].name}`,
+        )
+        assert.equal(r.deadline - r.dealtAt, duration + 45000)
+        assert.ok(isDealing(r, r.dealtAt + duration - 1))
+        assert.ok(!isDealing(view(r, dealer), r.dealtAt + duration))
+        assert.equal(sequence.length, seats * games[game].cards)
+        let lastStart = -1
+        for (const [i, { seat, round, start }] of sequence.entries()) {
+          assert.equal(seat, (dealer + 1 + i) % seats)
+          assert.equal(round, Math.floor(i / seats))
+          assert.equal(r.players[seat].hand[round], i)
+          assert.ok(start > lastStart && start < duration)
+          lastStart = start
+        }
+        for (let me = -1; me < seats; me++) {
+          const v = view(r, me)
+          assert.ok(!("deck" in v))
+          for (const [i, p] of v.players.entries()) {
+            assert.ok(!("token" in p || "seen" in p))
+            assert.deepEqual(p.hand, i === me ? r.players[i].hand : Array(games[game].cards).fill(-1))
+          }
+        }
+        let next = sequence.length
+        while (r.turn >= 0) {
+          if (r.phase === "Draw") {
+            const player = r.players[r.turn]
+            act(r, r.turn, { kind: "draw", discard: [0, 1, 2] })
+            assert.deepEqual(player.hand.slice(0, 3), [next, next + 1, next + 2])
+            next += 3
+          } else act(r, r.turn, { kind: "call" })
+        }
+        if (game !== "draw") assert.deepEqual(r.board, Array.from({ length: 5 }, (_, i) => next + i))
+        assert.equal(r.deck[0], next + r.board.length)
+      }
+    }
+  })
   test(game + " seats a full table and rejects an extra player", () => {
     const r = setup(game, limit)
     assert.throws(() => join(r, "Extra", "overflow"), /full/)

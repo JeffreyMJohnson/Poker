@@ -3,6 +3,7 @@ import {
   create,
   join,
   deal,
+  turnMs,
   act,
   view,
   options,
@@ -212,6 +213,7 @@ export function useTable(openGuide: () => void) {
   useEffect(() => {
     const r = local.current
     if (!r || r.turn <= 0) return
+    const initialDelay = Math.max(0, r.deadline - turnMs - Date.now())
     const id = setTimeout(
       () => {
         if (r !== local.current || r.turn <= 0) return
@@ -239,7 +241,7 @@ export function useTable(openGuide: () => void) {
         })
         showLocal()
       },
-      r.players[0].folded ? 190 : 600 + Math.random() * 380,
+      initialDelay + (r.players[0].folded ? 190 : 600 + Math.random() * 380),
     )
     return () => clearTimeout(id)
   }, [state, lineup])

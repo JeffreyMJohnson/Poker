@@ -1,6 +1,18 @@
 import { env } from "cloudflare:workers"
 import { z } from "zod"
-import { create, act, deal, join, leave, refreshSeats, timeout, view, RuleError, type Room } from "@/lib/poker"
+import {
+  create,
+  act,
+  deal,
+  isDealing,
+  join,
+  leave,
+  refreshSeats,
+  timeout,
+  view,
+  RuleError,
+  type Room,
+} from "@/lib/poker"
 
 const allowed = "https://jeffreymjohnson.github.io"
 const headers = {
@@ -90,8 +102,7 @@ export async function POST(request: Request) {
       dirty = true
     }
     let i = r.players.findIndex((p) => p.token === c.token && !p.left)
-    if (i < 0 && c.op !== "join")
-      return fail("Your seat is no longer active. Rejoin with the code.", 403)
+    if (i < 0 && c.op !== "join") return fail("Your seat is no longer active. Rejoin with the code.", 403)
     if (i >= 0 && now - r.players[i].seen > 12000) {
       r.players[i].seen = now
       dirty = true
@@ -108,7 +119,10 @@ export async function POST(request: Request) {
         if (c.op === "deal") {
           if (r.host !== i) return fail("Only the host can deal.", 403)
           deal(r, c.game)
-        } else act(r, i, c.move)
+        } else {
+          if (isDealing(r, now)) return fail("Cards are still being dealt. Try again in a moment.", 409)
+          act(r, i, c.move)
+        }
       }
     } catch (error) {
       if (error instanceof RuleError) return fail(error.message)
@@ -120,10 +134,7 @@ export async function POST(request: Request) {
             .prepare("UPDATE rooms SET state=?,updated=?,version=version+1 WHERE code=? AND version=?")
             .bind(JSON.stringify(r), now, c.code, row.version)
             .run()
-        : await db
-            .prepare("DELETE FROM rooms WHERE code=? AND version=?")
-            .bind(c.code, row.version)
-            .run()
+        : await db.prepare("DELETE FROM rooms WHERE code=? AND version=?").bind(c.code, row.version).run()
       if (!changed.meta.changes) continue
     }
     if (c.op === "leave") return reply({ left: true })

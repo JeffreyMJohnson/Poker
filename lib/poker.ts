@@ -35,6 +35,7 @@ export const faces = "23456789TJQKA"
 export const suits = "♣♦♥♠"
 export const blind = 20
 export const starting = 1000
+export const turnMs = 45_000
 
 function choose(a: number[], n: number): number[][] {
   if (!n) return [[]]
@@ -115,14 +116,20 @@ function check(ok: unknown, message: string): asserts ok {
   if (!ok) throw new RuleError(message)
 }
 
+// Reject the remainder of the 32-bit range so every index is equally likely.
+function randomIndex(n: number, sample = new Uint32Array(1)) {
+  const limit = Math.floor(2 ** 32 / n) * n
+  do {
+    crypto.getRandomValues(sample)
+  } while (sample[0] >= limit)
+  return sample[0] % n
+}
+
 function shuffle() {
   const deck = Array.from({ length: 52 }, (_, i) => i)
   const random = new Uint32Array(1)
   for (let n = 52; n > 1; n--) {
-    do {
-      crypto.getRandomValues(random)
-    } while (random[0] >= Math.floor(2 ** 32 / n) * n)
-    const j = random[0] % n
+    const j = randomIndex(n, random)
     ;[deck[n - 1], deck[j]] = [deck[j], deck[n - 1]]
   }
   return deck
@@ -135,6 +142,7 @@ function seat(name: string, token: string) {
     seen: Date.now(),
     stack: starting,
     hand: [] as number[],
+    bigBlind: false,
     bet: 0,
     paid: 0,
     folded: false,
@@ -155,6 +163,9 @@ export function create(game: Game, name: string, token: string) {
     dealer: -1,
     turn: -1,
     serial: 0,
+    dealtAt: 0,
+    dealSerial: -1,
+    dealtSeats: 0,
     number: 0,
     phase: "Waiting",
     deck: [] as number[],
@@ -222,6 +233,19 @@ function log(r: Room, text: string) {
   r.log = [text, ...r.log].slice(0, 32)
 }
 
+// Shared by the engine and the animation. A late join must never change
+// either the number of cards dealt or the order of the original seats.
+export function dealSequence(seats: number, dealer: number, game: Game) {
+  const count = seats * games[game].cards
+  const step = Math.min(160, Math.max(58, Math.round(1430 / count)))
+  const cards = Array.from({ length: count }, (_, i) => ({
+    seat: (dealer + 1 + i) % seats,
+    round: Math.floor(i / seats),
+    start: 340 + i * step,
+  }))
+  return { cards, duration: 340 + (count - 1) * step + 540 }
+}
+
 export function deal(r: Room, game: Game = r.game) {
   check(r.turn < 0, "A hand is already running.")
   check(r.players.length >= 2, "Invite at least one other player.")
@@ -229,8 +253,12 @@ export function deal(r: Room, game: Game = r.game) {
   r.game = game
   r.number++
   r.board = []
+  // Heads up, the last big blind gets the button and small blind. Track
+  // the seat itself because departures can change every player's index.
+  const lastBig = r.players.length === 2 ? r.players.findIndex((p) => p.bigBlind) : -1
+  if (r.number === 1 && r.dealer < 0) r.dealer = randomIndex(r.players.length)
+  else r.dealer = lastBig >= 0 ? lastBig : (r.dealer + 1) % r.players.length
   r.deck = shuffle()
-  r.dealer = (r.dealer + 1) % r.players.length
   r.phase = r.game === "draw" ? "First bet" : "Pre-flop"
   r.reveal = false
   r.result = ""
@@ -243,17 +271,23 @@ export function deal(r: Room, game: Game = r.game) {
       log(r, p.name + " refilled to 1,000")
     }
     p.bet = p.paid = p.won = 0
+    p.bigBlind = false
     p.actedAt = -1
     p.status = ""
     p.folded = false
-    p.hand = r.deck.splice(0, games[r.game].cards)
+    p.hand = []
   }
+  r.dealtSeats = r.players.length
+  const sequence = dealSequence(r.dealtSeats, r.dealer, r.game)
+  for (const { seat } of sequence.cards) r.players[seat].hand.push(r.deck.shift()!)
   const sb = r.players.length === 2 ? r.dealer : next(r, r.dealer, active)
   const bb = next(r, sb, active)
+  r.players[bb].bigBlind = true
   pay(r.players[sb], blind / 2)
   pay(r.players[bb], blind)
   r.players[sb].status = "Small blind"
   r.players[bb].status = "Big blind"
+  log(r, `Button · ${r.players[r.dealer].name} / First card · ${r.players[sequence.cards[0].seat].name}`)
   log(
     r,
     r.players[sb].name +
@@ -265,6 +299,13 @@ export function deal(r: Room, game: Game = r.game) {
       r.players[bb].bet,
   )
   advance(r, bb)
+  r.dealtAt = Date.now()
+  r.dealSerial = r.serial
+  if (r.turn >= 0) r.deadline = r.dealtAt + sequence.duration + turnMs
+}
+
+export function isDealing(r: View | Room, now: number) {
+  return r.turn >= 0 && r.serial === r.dealSerial && now < r.deadline - turnMs
 }
 
 // The recap is also sent to the shared screen. Keep only public showdown
@@ -402,7 +443,7 @@ function advance(r: Room, after: number) {
     )
     if (turn >= 0) {
       r.turn = turn
-      r.deadline = Date.now() + 45000
+      r.deadline = Date.now() + turnMs
       return
     }
     if (r.phase === "Final bet" || r.phase === "River") return settle(r)
@@ -449,7 +490,7 @@ export function act(r: Room, i: number, move: Move) {
         discards.every((x) => Number.isInteger(x) && x >= 0 && x < 5),
       "Choose up to three cards.",
     )
-    for (const x of discards) p.hand[x] = r.deck.pop()!
+    for (const x of discards) p.hand[x] = r.deck.shift()!
     p.status = discards.length ? "Draws " + discards.length : "Stands pat"
   } else if (move.kind === "fold") {
     p.folded = true

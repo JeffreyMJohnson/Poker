@@ -1,5 +1,6 @@
 // Exercise the HTTP boundary with separate seat credentials and no cookies.
 import assert from "node:assert/strict"
+import { setTimeout as pause } from "node:timers/promises"
 const origin = "https://jeffreymjohnson.github.io"
 const url = new URL("/api/table", process.argv[2] || "http://127.0.0.1:8790")
 const tokens = Array.from({ length: 4 }, () => crypto.randomUUID())
@@ -17,7 +18,9 @@ async function request(i, op, extra = {}, expected = 200) {
     "Pages origin must be allowed",
   )
   assert.ok(!tokens.some((t) => text.includes(t)))
-  return JSON.parse(text)
+  const data = JSON.parse(text)
+  if (op === "deal" && response.ok) await pause(data.room.deadline - data.now - 45000 + 50)
+  return data
 }
 for (const game of ["holdem", "omaha", "draw"]) {
   code = undefined
@@ -55,6 +58,7 @@ for (const game of ["holdem", "omaha", "draw"]) {
     const variant = game === "holdem" ? "draw" : "holdem"
     const switched = await request(0, "deal", { game: variant, serial: room.serial })
     assert.equal(switched.room.game, variant)
+    assert.equal(switched.room.dealer, (room.dealer + 1) % room.players.length)
     assert.equal(switched.room.recap.game, game)
     await request(0, "leave")
     const current = (await request(1, "poll")).room
