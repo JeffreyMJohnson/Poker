@@ -8,7 +8,7 @@ import {
   LogIn,
   Users,
   Play,
-  Bot,
+  MessagesSquare,
   X,
   Volume2,
   VolumeOff,
@@ -39,6 +39,7 @@ import {
   type Move,
 } from "../lib/poker"
 import { Controller } from "./controller"
+import { Regulars, Portrait, MeetButton } from "./regulars"
 import { useTable } from "./use-table"
 
 const ids = Object.keys(games) as Game[]
@@ -105,10 +106,7 @@ function Lobby({ open, practice }: { open: (m: string) => void; practice: (id: G
       <section>
         <div className="sectionTitle">
           <h2>Practice tables</h2>
-          <span>
-            <Bot />
-            Play against bots
-          </span>
+          <MeetButton open={open} />
         </div>
         <div className="tiles">
           {ids.map((id) => (
@@ -538,7 +536,8 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
         <div>
           <h2>{game.title}</h2>
           <small>
-            {practice ? "Practice · " : ""}Blinds 10 / 20 · {n} of {game.seats} seats
+            {practice ? (n === 2 ? "One on one · " : "Practice · ") : ""}Blinds 10 / 20
+            {!practice && " · " + n + " of " + game.seats + " seats"}
           </small>
         </div>
         <div className="actions">
@@ -627,6 +626,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
                     key={i}
                     className={
                       "seat" +
+                      (practice && i === n / 2 ? " topBot" : "") +
                       (p.folded ? " folded" : "") +
                       (r.turn === i ? " current" : "") +
                       (p.won ? " won" : "")
@@ -636,7 +636,8 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
                       top: 50 + 49 * Math.cos(angle) + "%",
                     }}
                   >
-                    {i !== r.me && !idle && !p.folded && (
+                    {practice && i > 0 && <Portrait id={table.lineup[i - 1]} />}
+                    {i !== r.me && !idle && !p.folded && !practice && (
                       <div className="backs" aria-hidden="true">
                         {p.hand.map((_, j) => (
                           <i
@@ -685,6 +686,12 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
             </div>
           )}
           <div className="tableTools">
+            {practice && idle && table.insights.length > 0 && (
+              <button onClick={() => open("Inside the hand")}>
+                <MessagesSquare />
+                Inside the hand
+              </button>
+            )}
             {r.recap && (
               <button onClick={() => open("Hand review")}>
                 <ListChecks />
@@ -695,6 +702,7 @@ function Table({ table, open }: { table: TableState; open: (s: string) => void }
               <Trophy />
               Standings
             </button>
+            {practice && <MeetButton open={open} />}
             {!practice && !watching && (
               <button onClick={() => open("Huddle screen")}>
                 <Monitor />
@@ -900,6 +908,15 @@ export default function Home() {
                 </button>
               </div>
             </>
+          ) : modal === "Meet the regulars" || modal === "Inside the hand" ? (
+            <Regulars
+              lineup={r ? table.lineup : undefined}
+              insights={modal === "Inside the hand" && r?.turn === -1 ? table.insights : undefined}
+              challenge={(variant, id) => {
+                setModal("")
+                table.practice(variant, id)
+              }}
+            />
           ) : modal === "Huddle screen" && table.state ? (
             <Projector code={table.state.code} />
           ) : modal === "Standings" && r ? (

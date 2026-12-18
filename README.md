@@ -2,7 +2,7 @@
 
 [Open the game](https://jeffreymjohnson.github.io/poker/)
 
-Create a table, choose a nickname and game, then share the invite link. Two players are enough to deal. Each player needs their own browser profile or device. The practice tables use three local computer opponents.
+Create a table, choose a nickname and game, then share the invite link. Two players are enough to deal. Each player needs their own browser profile or device.
 
 | Game | Seats | Rules |
 | --- | --- | --- |
@@ -11,6 +11,12 @@ Create a table, choose a nickname and game, then share the invite link. Two play
 | Five Card Draw | 2–6 | One exchange of zero to three cards |
 
 All games use no-limit betting, 10/20 blinds and 1,000 play chips per player. Empty stacks refill at the next deal. No currency, payouts or account registration.
+
+## Practice
+
+Choose a game tile to face all three opponents. Open **Meet the regulars** to pick a game and challenge one opponent. Juno waits for stronger openings, Milo bluffs and pressures checked pots, and Pip likes to call and chase draws. **Inside the hand** explains a decision from each opponent after the hand ends.
+
+Practice runs in the browser. Each bot receives the same redacted view as a human in that seat. It applies variant-specific opening and discard rules, then estimates its share of the pot by sampling possible outcomes with unseen cards. This is an approximation against random opponents. In a heads-up pot, bluff frequency also responds to how often the human has folded to bets in this session. Leaving practice resets that history. Multiplayer tables remain human-only.
 
 ## Hosting a huddle
 
@@ -53,6 +59,6 @@ In a second terminal, run `node tests/multiplayer.mjs` for all three games and `
 ## Publishing
 
 - Deploy the Worker and schema through Sites using the project in `.openai/hosting.json`.
-- Run `npm run pages` to bundle the same React frontend into `out/`. Copy those five files into `poker/` in the personal Pages repository. Do not copy local credentials, development databases or source files.
+- Run `npm run pages` to bundle the same React frontend into `out/`. Copy the generated files, including both WebP assets, into `poker/` in the personal Pages repository. Do not copy local credentials, development databases or source files.
 - If either host changes, update the API URL in `app/use-table.ts` and the allowed origin in `app/api/table/route.ts` and the HTTP tests.
 - Test an invite in a separate browser profile. Verify a ten-seat Hold’em game, mobile layout and controller input before a group session.

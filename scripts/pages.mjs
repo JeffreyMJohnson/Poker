@@ -17,7 +17,7 @@ await build({
   outfile: "out/game.js",
   legalComments: "eof",
 })
-for (const file of ["favicon.svg", "felt.webp"]) await copyFile("public/" + file, "out/" + file)
+for (const file of ["favicon.svg", "felt.webp", "regulars.webp"]) await copyFile("public/" + file, "out/" + file)
 await copyFile("app/globals.css", "out/game.css")
 await writeFile(
   "out/index.html",

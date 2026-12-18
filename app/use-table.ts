@@ -6,12 +6,12 @@ import {
   act,
   view,
   options,
-  best,
   type Room,
   type Game,
   type View,
   type Move,
 } from "../lib/poker"
+import { decide, regulars, type Read } from "../lib/practice"
 
 const api = () =>
   location.hostname === "jeffreymjohnson.github.io"
@@ -19,7 +19,10 @@ const api = () =>
     : "/api/table"
 type Snapshot = { room: View; code: string; version: number; now: number }
 class ResponseError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
     super(message)
   }
 }
@@ -35,21 +38,7 @@ async function send(body: object): Promise<Snapshot> {
   }
   return data
 }
-function bot(r: Room): Move {
-  const hand = r.players[r.turn].hand
-  if (r.phase === "Draw") {
-    if (best(hand, []) >= 4 * 15 ** 5) return { kind: "draw" }
-    const singles = hand
-      .map((_, i) => i)
-      .filter((i) => hand.filter((c) => c % 13 === hand[i] % 13).length === 1)
-    return { kind: "draw", discard: singles.sort((a, b) => (hand[a] % 13) - (hand[b] % 13)).slice(0, 3) }
-  }
-  const { cost, min, canRaise } = options(r)
-  const rank = Math.floor(best(hand, r.board) / 15 ** 5)
-  if (canRaise && min < 200 && Math.random() < (rank >= 2 ? 0.34 : 0.09))
-    return { kind: "raise", total: min }
-  return { kind: cost > 20 && rank < 2 && Math.random() < (cost > 100 ? 0.66 : 0.28) ? "fold" : "call" }
-}
+export type Insight = { phase: string; action: string; reason: string }
 const seatKey = (code: string) => "huddle-seat-" + code
 export function useTable(openGuide: () => void) {
   const [state, setState] = useState<Snapshot | null>(null)
@@ -61,27 +50,43 @@ export function useTable(openGuide: () => void) {
   const [watch, setWatch] = useState("")
   const [ended, setEnded] = useState(false)
   const local = useRef<Room | null>(null)
+  const [lineup, setLineup] = useState<number[]>([])
+  const read = useRef<Read>({ faced: 0, folded: 0 })
+  const [insights, setInsights] = useState<Insight[]>([])
   const session = useRef({ token: "", code: "" })
   const code = watch || state?.code
   function exit() {
     session.current = { token: "", code: "" }
     local.current = null
+    setInsights([])
     setState(null)
     setOffline(false)
     history.replaceState(null, "", location.pathname)
   }
   function showLocal() {
+    const room = view(local.current!, 0)
+    if (room.players[0].name === "You") {
+      const secondPerson = (s: string) =>
+        s.replace(/\bYou (post|call|fold|check|bet|raise|win|stand|draw)s\b/g, "You $1")
+      room.log = room.log.map(secondPerson)
+      room.result = secondPerson(room.result)
+    }
     setState({
-      room: view(local.current!, 0),
+      room,
       code: "practice",
       now: Date.now(),
       version: local.current!.serial,
     })
   }
-  function practice(game: Game) {
+  function practice(game: Game, opponent?: number) {
     const r = create(game, name || "You", "human")
-    for (const n of ["Juno", "Milo", "Pip"])
+    const seats = opponent === undefined ? regulars.map((_, i) => i) : [opponent]
+    setLineup(seats)
+    for (const i of seats) {
+      const n = regulars[i].name
       join(r, n.toLowerCase() === name.toLowerCase() ? "Bot " + n : n, n)
+    }
+    read.current = { faced: 0, folded: 0 }
     local.current = r
     deal(r)
     showLocal()
@@ -154,7 +159,9 @@ export function useTable(openGuide: () => void) {
     queueMicrotask(() => {
       if (!cancelled) restore()
     })
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [])
   useEffect(() => {
     if (!code || code === "practice") return
@@ -205,20 +212,53 @@ export function useTable(openGuide: () => void) {
   useEffect(() => {
     const r = local.current
     if (!r || r.turn <= 0) return
-    const id = setTimeout(() => {
-      act(r, r.turn, bot(r))
-      showLocal()
-    }, 700)
+    const id = setTimeout(
+      () => {
+        if (r !== local.current || r.turn <= 0) return
+        const { turn, phase } = r
+        const { move, reason } = decide(view(r, turn), lineup[turn - 1], Math.random, read.current)
+        const action =
+          move.kind === "raise"
+            ? (r.price ? "Raised to " : "Bet ") + move.total
+            : move.kind === "draw"
+              ? move.discard?.length
+                ? "Drew " + move.discard.length
+                : "Stood pat"
+              : move.kind === "fold"
+                ? "Folded"
+                : options(r).cost
+                  ? "Called " + options(r).cost
+                  : "Checked"
+        act(r, turn, move)
+        setInsights((old) => {
+          const prior = old[turn - 1]
+          if (action === "Checked" && prior && prior.action !== "Checked") return old
+          const notes = old.slice()
+          notes[turn - 1] = { phase, action, reason }
+          return notes
+        })
+        showLocal()
+      },
+      r.players[0].folded ? 190 : 600 + Math.random() * 380,
+    )
     return () => clearTimeout(id)
-  }, [state])
+  }, [state, lineup])
   async function play(move: Move | "deal" | "leave", game?: Game) {
     if (watch || busy || !state || (offline && move !== "leave")) return
     setMessage("")
     const r = local.current
     if (r) {
       if (move === "leave") return exit()
-      if (move === "deal") deal(r, game)
-      else act(r, 0, move)
+      if (move === "deal") {
+        setInsights([])
+        deal(r, game)
+      } else {
+        if (move.kind !== "draw" && options(r).cost > 0) {
+          read.current.faced++
+          if (move.kind === "fold") read.current.folded++
+        }
+        act(r, 0, move)
+      }
       showLocal()
       return
     }
@@ -259,6 +299,8 @@ export function useTable(openGuide: () => void) {
     invite,
     setInvite,
     practice,
+    insights,
+    lineup,
     enter,
     play,
     watch,
